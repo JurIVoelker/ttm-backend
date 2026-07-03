@@ -21,7 +21,7 @@ if (args.length === 0) {
   });
 } else if (args[0] === 'migrate') {
   if (!args[1] || !args[2]) {
-    console.error('Usage: migrate <oldDbUrl> <newDbUrl> [--dry-run]');
+    console.error('Usage: migrate <oldDbUrl> <newDbUrl> [--dry-run] [--yes]');
     process.exit(1);
   }
   import('../scripts/migrate-invite-tokens.js').catch(err => {
