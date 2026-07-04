@@ -3,6 +3,7 @@ import { access, jwtMiddleware } from "../lib/auth"
 import { validateJSON } from "../lib/validate"
 import { AdminService } from "../service/admin-service"
 import { ADD_ADMIN_SCHEMA } from "../validation/admin-schema"
+import { UPDATE_USER_SCHEMA } from "../validation/user-schema"
 import logger from "../lib/logger"
 
 // Config
@@ -32,6 +33,15 @@ adminController.post("/admin", access("admin"), validateJSON(ADD_ADMIN_SCHEMA), 
 
   logger.info({ email, fullName }, "Created new admin");
   return c.json(admin);
+})
+
+adminController.put("/admin", access("admin"), validateJSON(UPDATE_USER_SCHEMA), async (c) => {
+  const { id, email, fullName } = c.get("json")
+
+  const updatedAdmin = await adminService.update({ id, email, fullName });
+
+  logger.info({ id, email, fullName }, "Updated admin");
+  return c.json({ message: "Admin updated", admin: updatedAdmin });
 })
 
 adminController.delete("/admins/:adminId", access("admin"), async (c) => {

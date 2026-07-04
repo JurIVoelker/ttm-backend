@@ -1,4 +1,5 @@
 import { prisma } from "../prisma/prisma";
+import { updateUserIdentity } from "../lib/credentials";
 
 export class AdminService {
   public async create({ email, fullName }: { email: string; fullName: string }) {
@@ -49,5 +50,9 @@ export class AdminService {
         id
       }
     })
+  }
+
+  public async update(args: { id: string; email?: string; fullName?: string }) {
+    return updateUserIdentity("admin", args);
   }
 }

@@ -4,7 +4,8 @@ import { validateJSON, validatePath } from "../lib/validate"
 import { TeamService } from "../service/team-service"
 import { TEAM_SLUG_PATH } from "../validation/team-schema"
 import { LeaderService } from "../service/leader-service"
-import { ADD_LEADER_SCHEMA, REMOVE_LEADER_SCHEMA, UPDATE_LEADER_SCHEMA } from "../validation/leader-schema"
+import { ADD_LEADER_SCHEMA, REMOVE_LEADER_SCHEMA } from "../validation/leader-schema"
+import { UPDATE_USER_SCHEMA } from "../validation/user-schema"
 import logger from "../lib/logger"
 import { HTTPException } from "hono/http-exception"
 
@@ -65,14 +66,9 @@ leaderController.delete("/leader/:teamSlug", access("admin"), validatePath(TEAM_
   return c.json({ message: "Leader removed from team" });
 })
 
-leaderController.put("/leader", access("admin"), validateJSON(UPDATE_LEADER_SCHEMA), async (c) => {
-  //* Remove leader from a team
+leaderController.put("/leader", access("admin"), validateJSON(UPDATE_USER_SCHEMA), async (c) => {
+  //* Update a leader
   const { id, email, fullName } = c.get("json")
-
-  let leader = await leaderService.find(id);
-  if (!leader) {
-    throw new HTTPException(404, { message: "Leader not found" });
-  }
 
   const updatedLeader = await leaderService.update({
     id, email, fullName

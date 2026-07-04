@@ -26,6 +26,17 @@ bun run build:file    # Compile to standalone binary at out/server
 
 Tests use Bun's built-in test runner — run individual test files with `bun test <file>`.
 
+### Dev server on port 8080
+
+The user usually has their own dev server running on port 8080. Before starting one:
+
+1. Check if something is already listening (e.g. `curl -s http://localhost:8080/api/health`).
+2. If it responds, **use the running instance and leave it alone** — never kill it.
+3. Only if nothing is listening, start your own (`bun run dev`) — and stop only that
+   instance when done. Note: killing the bun process can trigger the watcher to
+   respawn it; verify the port is actually free afterwards, but only for instances
+   you started yourself.
+
 ## Architecture
 
 ```
