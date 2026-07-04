@@ -127,12 +127,42 @@ export class LeaderService {
   }
 
   public async update({ id, email, fullName }: { id: string; email?: string; fullName?: string }) {
-    const updatedLeader = await prisma.teamLeader.update({
-      where: { id },
-      data: {
-        email,
-        fullName
+    const updatedLeader = await prisma.$transaction(async (tx) => {
+      const leader = await tx.teamLeader.findUnique({ where: { id } });
+      if (!leader) {
+        throw new HTTPException(404, { message: "Leader not found" });
       }
+
+      const emailChanged = Boolean(email) && email !== leader.email;
+
+      if (emailChanged) {
+        const emailTakenByLeader = await tx.teamLeader.findFirst({
+          where: { email, NOT: { id } }
+        });
+        if (emailTakenByLeader) {
+          throw new HTTPException(409, { message: "Email is already in use by another leader" });
+        }
+
+        const existingCredentials = await tx.userCredentials.findUnique({
+          where: { email }
+        });
+        if (existingCredentials) {
+          throw new HTTPException(409, { message: "Email is already in use by another account" });
+        }
+
+        await tx.userCredentials.updateMany({
+          where: { email: leader.email },
+          data: { email: email! }
+        });
+      }
+
+      return tx.teamLeader.update({
+        where: { id },
+        data: {
+          email,
+          fullName
+        }
+      });
     });
 
     return updatedLeader;
