@@ -249,12 +249,6 @@ export class SyncService {
     const settings = await this.getSettings();
     if (settings.autoSync === false) {
       logger.info("Auto sync is disabled in settings, skipping auto sync");
-      await this.syncLogService.create({
-        trigger: "AUTO",
-        status: "SKIPPED",
-        includeRRSync: settings.includeRRSync,
-        autoSync: settings.autoSync,
-      });
       return;
     }
 
