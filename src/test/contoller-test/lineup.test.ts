@@ -69,8 +69,9 @@ const getLineupIds = async ({ teamSlug, jwt }: { teamSlug: string, jwt: string }
 }
 
 test("Lineup is sorted by teamIndex first, then position (1.1, 1.2, 1.3, 2.3, 7.1, 7.2)", async () => {
+  // a first-team match with substitutes from the lower-ranked teams II and VII
   const teams = await createErwachseneTeams(1, 2, 7);
-  const matchTeam = teams.get(7)!;
+  const matchTeam = teams.get(1)!;
   const jwt = await createLeaderFor(matchTeam.slug);
   const match = await matchService.create({ data: defaultMatchData, teamSlug: matchTeam.slug });
 
@@ -96,8 +97,9 @@ test("Lineup is sorted by teamIndex first, then position (1.1, 1.2, 1.3, 2.3, 7.
 })
 
 test("Lineup sorts positions numerically, not lexicographically (7.1, 8.10, 8.11, 8.12)", async () => {
+  // a team VII match with substitutes from the lower-ranked team VIII
   const teams = await createErwachseneTeams(7, 8);
-  const matchTeam = teams.get(8)!;
+  const matchTeam = teams.get(7)!;
   const jwt = await createLeaderFor(matchTeam.slug);
   const match = await matchService.create({ data: defaultMatchData, teamSlug: matchTeam.slug });
 
@@ -121,7 +123,7 @@ test("Lineup sorts positions numerically, not lexicographically (7.1, 8.10, 8.11
 
 test("Lower teamIndex always comes first, even with higher position (1.9 before 2.1)", async () => {
   const teams = await createErwachseneTeams(1, 2);
-  const matchTeam = teams.get(2)!;
+  const matchTeam = teams.get(1)!;
   const jwt = await createLeaderFor(matchTeam.slug);
   const match = await matchService.create({ data: defaultMatchData, teamSlug: matchTeam.slug });
 
@@ -157,6 +159,10 @@ test("Player of a different team type cannot be in the lineup", async () => {
   });
 
   expect(error?.status).toBe(403);
+  const body = await error?.json();
+  expect(body.reason).toBe("PLAYER_NOT_OF_TEAM_TYPE");
+  expect(body.player.id).toBe(jugendPlayer.id);
+  expect(body.player.fullName).toBe("Jugend 1.1");
   expect(await getLineupIds({ teamSlug: matchTeam.slug, jwt })).toEqual([]);
 })
 
@@ -215,7 +221,7 @@ test("Player in multiple team types can play in both, sorted by the match's team
   expect(await getLineupIds({ teamSlug: jugendTeam.slug, jwt })).toEqual([playerX.id]);
 })
 
-test("Players with a higher teamIndex than the match's team are rejected", async () => {
+test("Players from higher-ranked teams cannot play down, lower-ranked can play up", async () => {
   const teams = await createErwachseneTeams(1, 2, 7);
   const matchTeam = teams.get(2)!;
   const jwt = await createLeaderFor(matchTeam.slug);
@@ -225,7 +231,7 @@ test("Players with a higher teamIndex than the match's team are rejected", async
   const p24 = await createPlayerAt(teams.get(2)!.slug, 4, "Player 2.4");
   const p71 = await createPlayerAt(teams.get(7)!.slug, 1, "Player 7.1");
 
-  // teamIndex 7 > match team index 2 → forbidden
+  // a first-team player (teamIndex 1 < 2) must not play down in team II
   const { error } = await postLineup({
     teamSlug: matchTeam.slug,
     matchId: match.id,
@@ -233,17 +239,23 @@ test("Players with a higher teamIndex than the match's team are rejected", async
     playerIds: [p15.id, p24.id, p71.id],
   });
   expect(error?.status).toBe(403);
+  const body = await error?.json();
+  expect(body.reason).toBe("PLAYER_FROM_HIGHER_TEAM");
+  expect(body.player.id).toBe(p15.id);
+  expect(body.player.fullName).toBe("Player 1.5");
+  expect(body.playerTeamIndex).toBe(1);
+  expect(body.matchTeamIndex).toBe(2);
   expect(await getLineupIds({ teamSlug: matchTeam.slug, jwt })).toEqual([]);
 
-  // teamIndex 1 and 2 (<= 2) are allowed
+  // own team (2.4) and lower-ranked substitutes (7.1) are allowed
   const { res } = await postLineup({
     teamSlug: matchTeam.slug,
     matchId: match.id,
     jwt,
-    playerIds: [p24.id, p15.id],
+    playerIds: [p71.id, p24.id],
   });
   expect(res?.status).toBe(200);
-  expect(await getLineupIds({ teamSlug: matchTeam.slug, jwt })).toEqual([p15.id, p24.id]);
+  expect(await getLineupIds({ teamSlug: matchTeam.slug, jwt })).toEqual([p24.id, p71.id]);
 })
 
 test("Lineup can be cleared", async () => {
@@ -263,21 +275,21 @@ test("Lineup can be cleared", async () => {
 })
 
 test("Single match endpoint returns the lineup sorted as well", async () => {
-  const teams = await createErwachseneTeams(1, 2);
+  const teams = await createErwachseneTeams(2, 3);
   const matchTeam = teams.get(2)!;
   const jwt = await createLeaderFor(matchTeam.slug);
   const match = await matchService.create({ data: defaultMatchData, teamSlug: matchTeam.slug });
 
   // created in reverse of the expected order so insertion order can't mask a missing sort
+  const p32 = await createPlayerAt(teams.get(3)!.slug, 2, "Player 3.2");
   const p23 = await createPlayerAt(teams.get(2)!.slug, 3, "Player 2.3");
   const p21 = await createPlayerAt(teams.get(2)!.slug, 1, "Player 2.1");
-  const p12 = await createPlayerAt(teams.get(1)!.slug, 2, "Player 1.2");
 
   const { res } = await postLineup({
     teamSlug: matchTeam.slug,
     matchId: match.id,
     jwt,
-    playerIds: [p23.id, p21.id, p12.id],
+    playerIds: [p32.id, p23.id, p21.id],
   });
   expect(res?.status).toBe(200);
 
@@ -288,6 +300,6 @@ test("Single match endpoint returns the lineup sorted as well", async () => {
   });
 
   expect(singleMatch.lineup.map((p: { id: string }) => p.id)).toEqual([
-    p12.id, p21.id, p23.id,
+    p21.id, p23.id, p32.id,
   ]);
 })

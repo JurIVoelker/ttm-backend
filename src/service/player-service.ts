@@ -62,23 +62,39 @@ export class PlayerService {
   public async isOfType({
     playerId,
     teamType,
-    maxTeamIndex,
   }: {
     playerId: string;
     teamType: TeamType;
-    maxTeamIndex?: number;
   }) {
     const isOfType = await prisma.playerPosition.findFirst({
       where: {
         playerId,
         teamType,
-        ...(maxTeamIndex !== undefined
-          ? { teamIndex: { lte: maxTeamIndex } }
-          : {}),
       },
     });
 
     return Boolean(isOfType);
+  }
+
+  public async findById(playerId: string) {
+    return await prisma.player.findUnique({
+      where: { id: playerId },
+    });
+  }
+
+  public async getPositionForType({
+    playerId,
+    teamType,
+  }: {
+    playerId: string;
+    teamType: TeamType;
+  }) {
+    return await prisma.playerPosition.findFirst({
+      where: {
+        playerId,
+        teamType,
+      },
+    });
   }
 
   public async findByFullName(fullName: string) {
