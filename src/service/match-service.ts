@@ -5,9 +5,28 @@ import {
   UPDATE_MATCH_SCHEMA,
 } from "../validation/match-schema";
 import { HTTPException } from "hono/http-exception";
-import { Availability } from "../prisma/generated";
+import { Availability, Player, PlayerPosition, TeamType } from "../prisma/generated";
 
 export class MatchService {
+  // Lineups are always ordered top-down: first by teamIndex, then by position,
+  // based on the players' positions within the given team type.
+  private async sortLineup<T extends Player>(lineup: T[], teamType: TeamType) {
+    const playerPositions = await prisma.playerPosition.findMany({
+      where: {
+        teamType,
+        playerId: { in: lineup.map((player) => player.id) },
+      },
+    });
+
+    const priority = (position: PlayerPosition | undefined) =>
+      (position?.teamIndex || 0) * 1000 + (position?.position || 0);
+
+    return [...lineup].sort((a, b) => {
+      const posA = playerPositions.find((pp) => pp.playerId === a.id);
+      const posB = playerPositions.find((pp) => pp.playerId === b.id);
+      return priority(posA) - priority(posB);
+    });
+  }
   public async getMatchesByTeamSlug(teamSlug: string) {
     const targetTeam = await prisma.team.findUnique({
       where: { slug: teamSlug },
@@ -45,29 +64,12 @@ export class MatchService {
       },
     });
 
-    const playerPositions = await prisma.playerPosition.findMany({
-      where: {
-        teamType: targetTeam.type,
-        OR: [{
-          teamIndex: {
-            lte: targetTeam.groupIndex,
-          },
-        }, {
-          playerId: { in: matches.flatMap(match => match.lineup.map(player => player.id)) }
-        }]
-      }
-    });
-
-    const matchesWithSortedLineup = matches.map((match) => ({
-      ...match,
-      lineup: match.lineup.sort((a, b) => {
-        const posA = playerPositions.find((pp) => pp.playerId === a.id);
-        const posB = playerPositions.find((pp) => pp.playerId === b.id);
-        const priorityA = (posA?.teamIndex || 0) * 1000 + (posA?.position || 0);
-        const priorityB = (posB?.teamIndex || 0) * 1000 + (posB?.position || 0);
-        return priorityA - priorityB;
-      }),
-    }));
+    const matchesWithSortedLineup = await Promise.all(
+      matches.map(async (match) => ({
+        ...match,
+        lineup: await this.sortLineup(match.lineup, targetTeam.type),
+      })),
+    );
 
     return matchesWithSortedLineup;
   }
@@ -85,10 +87,17 @@ export class MatchService {
           },
         },
         lineup: true,
+        team: true,
       },
     });
 
-    return match;
+    if (!match) return match;
+
+    return {
+      ...match,
+      team: undefined,
+      lineup: await this.sortLineup(match.lineup, match.team.type),
+    };
   }
 
   public async create({

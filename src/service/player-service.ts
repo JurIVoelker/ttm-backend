@@ -62,14 +62,19 @@ export class PlayerService {
   public async isOfType({
     playerId,
     teamType,
+    maxTeamIndex,
   }: {
     playerId: string;
     teamType: TeamType;
+    maxTeamIndex?: number;
   }) {
     const isOfType = await prisma.playerPosition.findFirst({
       where: {
         playerId,
         teamType,
+        ...(maxTeamIndex !== undefined
+          ? { teamIndex: { lte: maxTeamIndex } }
+          : {}),
       },
     });
 

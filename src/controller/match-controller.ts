@@ -186,9 +186,12 @@ matchController.post(
     const team = await teamService.getTeamBySlug(teamSlug);
 
     for (const playerId of playerIds) {
+      // Players may only play in teams of their own type, and never in a
+      // team ranked above their own (teamIndex must be <= the match team's index)
       const permitted = await playerService.isOfType({
         playerId,
         teamType: team.type,
+        maxTeamIndex: team.groupIndex,
       });
 
       if (!permitted) {
