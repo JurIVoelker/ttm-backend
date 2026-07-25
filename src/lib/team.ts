@@ -41,6 +41,18 @@ export const getTeamType = (teamName: string): TeamType => {
   } else if (lowerTeamName.includes("maedchen") || lowerTeamName.includes("mädchen") || lowerTeamName.includes("madchen")) {
     return getAgeGroup(teamName, "F")
   }
+
+  // Cup matches report our own team under an abbreviated league nickname instead of the
+  // full team name, e.g. "KKP E IV" (Kreisklassenpokal Erwachsene IV) or "BP E I"
+  // (Bezirkspokal Erwachsene I). In that format the second-to-last token is a single-letter
+  // type code rather than the spelled-out type.
+  const parts = teamName.split(" ");
+  const typeCode = parts[parts.length - 2]?.toUpperCase();
+  switch (typeCode) {
+    case "E": return TeamType.ERWACHSENE;
+    case "D": return TeamType.DAMEN;
+  }
+
   throw new Error(`Could not determine team type for team name: ${teamName}`);
 }
 

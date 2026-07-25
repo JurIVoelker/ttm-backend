@@ -4,7 +4,6 @@ import { prisma } from "../prisma/prisma";
 import { TTApiMatch, TTApiMatchesReturnType, TTApiPlayersReturnType, SyncPlayersReturnType } from "../types/sync";
 import { format, isEqual, previousMonday } from "date-fns";
 import { Match, MatchType } from "../prisma/generated";
-import { romanToInt } from "../lib/roman";
 import { getTeamIndex, getTeamType } from "../lib/team";
 import { generateInviteToken } from "../lib/auth";
 import { NotificationService } from "./notification-service";
@@ -188,7 +187,20 @@ export class SyncService {
       const allayTeamName = match.isHomeGame ? match.teams.home.name : match.teams.away.name;
       const allyTeamSlug = slugify(allayTeamName);
       const enemyName = match.isHomeGame ? match.teams.away.name : match.teams.home.name;
-      const existingTeam = existingTeams.find((team) => team.slug === allyTeamSlug);
+
+      // Cup matches report our own team under an abbreviated league nickname (e.g. "KKP E IV")
+      // rather than the real team name ("Erwachsene IV"), so a plain slug comparison misses the
+      // already-existing team. Fall back to matching by parsed type + index in that case.
+      let existingTeam = existingTeams.find((team) => team.slug === allyTeamSlug);
+      if (!existingTeam) {
+        try {
+          const teamType = getTeamType(allayTeamName);
+          const teamIndex = getTeamIndex(allayTeamName);
+          existingTeam = existingTeams.find((team) => team.type === teamType && team.groupIndex === teamIndex);
+        } catch {
+          // Could not parse team type/index from name, fall through to failedSyncs below.
+        }
+      }
       if (!existingTeam) {
         logger.warn({ teamName: allayTeamName }, "Team does not exist in database, skipping match sync");
         failedSyncs.push(match);
@@ -402,21 +414,40 @@ ${missingMatchesResult.failedSyncs.length > 0 ? failedSyncsReport : ""}`;
           }
         })
 
+        const allyTeamName = match.isHomeGame ? match.teams.home.name : match.teams.away.name;
+
         let team = existingMatch && existingMatch.team ? existingMatch.team : null;
         if (!existingMatch) {
           team = await prisma.team.findUnique({
             where: {
-              slug: slugify(match.isHomeGame ? match.teams.home.name : match.teams.away.name),
+              slug: slugify(allyTeamName),
             }
           })
+
+          // Cup matches report our own team under an abbreviated league nickname (e.g. "KKP E IV")
+          // rather than the real team name ("Erwachsene IV"), so a plain slug lookup misses the
+          // already-existing team. Fall back to matching by parsed type + index in that case.
+          if (!team) {
+            try {
+              const teamType = getTeamType(allyTeamName);
+              const teamIndex = getTeamIndex(allyTeamName);
+              team = await prisma.team.findFirst({
+                where: { type: teamType, groupIndex: teamIndex },
+              })
+            } catch {
+              // Could not parse team type/index from name, fall through to creation below.
+            }
+          }
         }
         if (!team) {
-          const teamName = match.isHomeGame ? match.teams.home.name : match.teams.away.name;
-          const splitTeamName = teamName.split(" ");
-          const teamIndex = romanToInt(splitTeamName[splitTeamName.length - 1]);
-          const teamType = getTeamType(teamName);
+          const teamName = allyTeamName;
 
-          if (teamType === undefined || teamIndex === undefined) {
+          let teamIndex: number;
+          let teamType: ReturnType<typeof getTeamType>;
+          try {
+            teamIndex = getTeamIndex(teamName);
+            teamType = getTeamType(teamName);
+          } catch {
             logger.warn({ teamName }, "Could not determine team type or index, skipping match sync");
             skipped.push(match);
             continue;
@@ -447,7 +478,7 @@ ${missingMatchesResult.failedSyncs.length > 0 ? failedSyncsReport : ""}`;
               id: match.id,
               time: new Date(match.datetime),
               isHomeGame: match.isHomeGame,
-              teamSlug: slugify(match.isHomeGame ? match.teams.home.name : match.teams.away.name),
+              teamSlug: team.slug,
               enemyName: match.isHomeGame ? match.teams.away.name : match.teams.home.name,
               location: {
                 create: newLocation,
