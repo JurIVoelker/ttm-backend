@@ -14,6 +14,11 @@ if (args.length === 0) {
   synService.autoSync().then(() => {
     process.exit(0);
   })
+} else if (args[0] === 'patch-matches') {
+  import('./scripts/patch-misassigned-matches.js').catch(err => {
+    console.error('Failed to patch misassigned matches:', err);
+    process.exit(1);
+  });
 } else if (args[0] === 'default-user') {
   import('./scripts/create-default-user.js').catch(err => {
     console.error('Failed to create default user:', err);

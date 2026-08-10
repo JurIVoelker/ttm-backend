@@ -16,6 +16,8 @@ export type SyncLogDetails = {
   successfulSyncs: SyncMatchDetail[];
   failedSyncs: SyncMatchDetail[];
   updatedMatches: SyncMatchDetail[];
+  /** Matches that were stored on the wrong team and got removed so they can be re-synced. */
+  repairedMatches?: SyncMatchDetail[];
 };
 
 export const toMatchDetail = (match: TTApiMatch): SyncMatchDetail => ({

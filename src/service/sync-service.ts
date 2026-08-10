@@ -3,12 +3,12 @@ import logger from "../lib/logger";
 import { prisma } from "../prisma/prisma";
 import { TTApiMatch, TTApiMatchesReturnType, TTApiPlayersReturnType, SyncPlayersReturnType } from "../types/sync";
 import { format, isEqual, previousMonday } from "date-fns";
-import { Match, MatchType } from "../prisma/generated";
+import { Match, MatchType, Team } from "../prisma/generated";
 import { getTeamIndex, getTeamType } from "../lib/team";
 import { generateInviteToken } from "../lib/auth";
 import { NotificationService } from "./notification-service";
 import { SyncLogService, toMatchDetail } from "./sync-log-service";
-import { isRR, isRRMatch } from "../lib/match";
+import { isRR, isRRMatch, resolveMatchTeams } from "../lib/match";
 
 const { TT_API_KEY } = process.env;
 if (!TT_API_KEY) {
@@ -16,12 +16,25 @@ if (!TT_API_KEY) {
   1
 }
 
+export type MisassignedMatch = {
+  /** The row as it is stored today, on the wrong team. */
+  match: Match;
+  /** Slug of the team the match should belong to. */
+  expectedTeamSlug: string;
+  /** The tt-api entry the expectation was derived from. */
+  apiMatch: TTApiMatch;
+};
+
 export class SyncService {
   private notificationService: NotificationService = new NotificationService();
   private syncLogService: SyncLogService = new SyncLogService();
 
-  public async getData(includeIgnored = false) {
-    let data: TTApiMatchesReturnType;
+  /**
+   * Raw, unfiltered tt-api response. Callers that need every match the API knows about
+   * (e.g. repairing existing rows) must use this instead of {@link getData}, which drops
+   * ignored and — depending on settings — Rückrunde matches.
+   */
+  public async fetchMatches(): Promise<TTApiMatchesReturnType> {
     try {
       const response = await fetch(
         "https://tt-api.ttc-klingenmuenster.de/api/v1/matches",
@@ -33,11 +46,36 @@ export class SyncService {
           cache: "no-store",
         }
       );
-      data = await response.json() as TTApiMatchesReturnType;
+      return await response.json() as TTApiMatchesReturnType;
     } catch (err) {
       logger.error({ err }, "TT API fetch failed");
       throw err;
     }
+  }
+
+  /**
+   * Finds the team a tt-api match belongs to.
+   *
+   * Cup matches report our own team under an abbreviated league nickname (e.g. "KKP E IV")
+   * rather than the real team name ("Erwachsene IV"), so a plain slug comparison misses the
+   * already-existing team. Fall back to matching by parsed type + index in that case.
+   */
+  public resolveTeam(allyTeamName: string, teams: Team[]): Team | null {
+    const bySlug = teams.find((team) => team.slug === slugify(allyTeamName));
+    if (bySlug) return bySlug;
+
+    try {
+      const teamType = getTeamType(allyTeamName);
+      const teamIndex = getTeamIndex(allyTeamName);
+      return teams.find((team) => team.type === teamType && team.groupIndex === teamIndex) ?? null;
+    } catch {
+      // Could not parse team type/index from the name.
+      return null;
+    }
+  }
+
+  public async getData(includeIgnored = false) {
+    const data = await this.fetchMatches();
 
     if (!includeIgnored) {
       const ignoredMatchIds = (await prisma.hiddenMatch.findMany()).flatMap((hiddenMatch) => hiddenMatch.id);
@@ -81,6 +119,37 @@ export class SyncService {
     })
 
     return filteredMatches;
+  }
+
+  /**
+   * Matches that exist in the database but are attached to the wrong team.
+   *
+   * This is what the own-team-derby bug produced: both halves of a derby ended up on the
+   * same team while the other team had none. Matches whose team cannot be resolved are
+   * skipped — an unknown team name must never be treated as a repair candidate.
+   */
+  public async findMisassignedMatches(matches?: TTApiMatch[]): Promise<MisassignedMatch[]> {
+    const apiMatches = matches ?? (await this.fetchMatches()).matches;
+    const existingTeams = await prisma.team.findMany();
+    const existingMatches = await prisma.match.findMany({
+      where: { id: { in: apiMatches.map((match) => match.id) } },
+    });
+    const matchesById = new Map(existingMatches.map((match) => [match.id, match]));
+
+    const misassignedMatches: MisassignedMatch[] = [];
+
+    for (const apiMatch of apiMatches) {
+      const match = matchesById.get(apiMatch.id);
+      if (!match) continue;
+
+      const { allyTeamName } = resolveMatchTeams(apiMatch);
+      const expectedTeam = this.resolveTeam(allyTeamName, existingTeams);
+      if (!expectedTeam || match.teamSlug === expectedTeam.slug) continue;
+
+      misassignedMatches.push({ match, expectedTeamSlug: expectedTeam.slug, apiMatch });
+    }
+
+    return misassignedMatches;
   }
 
   public async categorizeInconsistencies(matches: TTApiMatch[]) {
@@ -136,6 +205,7 @@ export class SyncService {
       unequalHomeGameMatches,
       unequalLocationMatches,
       unequalLocationMatchesBefore,
+      misassignedMatches: await this.findMisassignedMatches(matches),
     };
   }
 
@@ -184,25 +254,11 @@ export class SyncService {
     const failedSyncs = [];
 
     for (const match of missingMatches) {
-      const allayTeamName = match.isHomeGame ? match.teams.home.name : match.teams.away.name;
-      const allyTeamSlug = slugify(allayTeamName);
-      const enemyName = match.isHomeGame ? match.teams.away.name : match.teams.home.name;
+      const { allyTeamName, enemyName } = resolveMatchTeams(match);
 
-      // Cup matches report our own team under an abbreviated league nickname (e.g. "KKP E IV")
-      // rather than the real team name ("Erwachsene IV"), so a plain slug comparison misses the
-      // already-existing team. Fall back to matching by parsed type + index in that case.
-      let existingTeam = existingTeams.find((team) => team.slug === allyTeamSlug);
+      const existingTeam = this.resolveTeam(allyTeamName, existingTeams);
       if (!existingTeam) {
-        try {
-          const teamType = getTeamType(allayTeamName);
-          const teamIndex = getTeamIndex(allayTeamName);
-          existingTeam = existingTeams.find((team) => team.type === teamType && team.groupIndex === teamIndex);
-        } catch {
-          // Could not parse team type/index from name, fall through to failedSyncs below.
-        }
-      }
-      if (!existingTeam) {
-        logger.warn({ teamName: allayTeamName }, "Team does not exist in database, skipping match sync");
+        logger.warn({ teamName: allyTeamName }, "Team does not exist in database, skipping match sync");
         failedSyncs.push(match);
         continue;
       }
@@ -257,6 +313,28 @@ export class SyncService {
     return matches;
   }
 
+  /**
+   * Removes rows that sit on the wrong team. They are deleted rather than re-pointed so the
+   * regular sync re-creates them from scratch — and deleting first is required anyway, since
+   * `addMissingMatches` creates by tt-api id and would collide with the stale row.
+   */
+  public async deleteMisassignedMatches(misassignedMatches: MisassignedMatch[]) {
+    if (misassignedMatches.length === 0) return misassignedMatches;
+
+    await prisma.match.deleteMany({
+      where: { id: { in: misassignedMatches.map(({ match }) => match.id) } },
+    });
+
+    for (const { match, expectedTeamSlug } of misassignedMatches) {
+      logger.info(
+        { matchId: match.id, storedTeamSlug: match.teamSlug, expectedTeamSlug },
+        "Removed match that was stored on the wrong team"
+      );
+    }
+
+    return misassignedMatches;
+  }
+
   public async autoSync() {
     const settings = await this.getSettings();
     if (settings.autoSync === false) {
@@ -266,7 +344,11 @@ export class SyncService {
 
     try {
       const changes = await this.getChanges();
-      const missingMatchesResult = await this.addMissingMatches(changes.missingMatches);
+      const repairedMatches = await this.deleteMisassignedMatches(changes.misassignedMatches);
+      const missingMatchesResult = await this.addMissingMatches([
+        ...changes.missingMatches,
+        ...repairedMatches.map(({ apiMatch }) => apiMatch),
+      ]);
       const updatedMatchesResult = await this.updateMatches([
         ...changes.unequalTimeMatches,
         ...changes.unequalHomeGameMatches,
@@ -285,6 +367,10 @@ export class SyncService {
           successfulSyncs: missingMatchesResult.successfulSyncs.map(toMatchDetail),
           failedSyncs: missingMatchesResult.failedSyncs.map(toMatchDetail),
           updatedMatches: updatedMatchesResult.map(toMatchDetail),
+          repairedMatches: repairedMatches.map(({ apiMatch, match, expectedTeamSlug }) => ({
+            ...toMatchDetail(apiMatch),
+            reason: `was stored on "${match.teamSlug}", belongs to "${expectedTeamSlug}"`,
+          })),
         },
       });
 
@@ -308,6 +394,12 @@ ${missingMatchesResult.failedSyncs.length > 0 ? failedSyncsReport : ""}`;
 
       if (updatedMatchesResult.length > 0) {
         reportMessage += `\n### Updated Matches: ${updatedMatchesResult.length}`;
+      }
+
+      if (repairedMatches.length > 0) {
+        reportMessage += `\n### Repaired Matches: ${repairedMatches.length}
+${repairedMatches.slice(0, 10).map(({ match, expectedTeamSlug }) => `- ${match.id}: ${match.teamSlug} → ${expectedTeamSlug}`).join("\n")}
+${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : ""}`;
       }
 
       if (reportMessage === "## Auto Sync Report (v1)") {
@@ -414,30 +506,11 @@ ${missingMatchesResult.failedSyncs.length > 0 ? failedSyncsReport : ""}`;
           }
         })
 
-        const allyTeamName = match.isHomeGame ? match.teams.home.name : match.teams.away.name;
+        const { allyTeamName, enemyName } = resolveMatchTeams(match);
 
         let team = existingMatch && existingMatch.team ? existingMatch.team : null;
         if (!existingMatch) {
-          team = await prisma.team.findUnique({
-            where: {
-              slug: slugify(allyTeamName),
-            }
-          })
-
-          // Cup matches report our own team under an abbreviated league nickname (e.g. "KKP E IV")
-          // rather than the real team name ("Erwachsene IV"), so a plain slug lookup misses the
-          // already-existing team. Fall back to matching by parsed type + index in that case.
-          if (!team) {
-            try {
-              const teamType = getTeamType(allyTeamName);
-              const teamIndex = getTeamIndex(allyTeamName);
-              team = await prisma.team.findFirst({
-                where: { type: teamType, groupIndex: teamIndex },
-              })
-            } catch {
-              // Could not parse team type/index from name, fall through to creation below.
-            }
-          }
+          team = this.resolveTeam(allyTeamName, await prisma.team.findMany());
         }
         if (!team) {
           const teamName = allyTeamName;
@@ -479,7 +552,7 @@ ${missingMatchesResult.failedSyncs.length > 0 ? failedSyncsReport : ""}`;
               time: new Date(match.datetime),
               isHomeGame: match.isHomeGame,
               teamSlug: team.slug,
-              enemyName: match.isHomeGame ? match.teams.away.name : match.teams.home.name,
+              enemyName,
               location: {
                 create: newLocation,
               },
