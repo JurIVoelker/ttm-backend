@@ -30,8 +30,12 @@ export class PlayerService {
     return players.map((p) => PlayerService.toSinglePositionDTO(p, teamType));
   }
 
-  public static toSinglePositionDTO(player: PlayerWithPositions, teamType: TeamType) {
-    const targetPosition = player.positions.find((pos) => pos.teamType === teamType) ?? null;
+  public static toSinglePositionDTO(
+    player: PlayerWithPositions,
+    teamType: TeamType,
+  ) {
+    const targetPosition =
+      player.positions.find((pos) => pos.teamType === teamType) ?? null;
 
     const dto = { ...player, position: targetPosition, positions: undefined };
     delete dto.positions;
@@ -258,49 +262,75 @@ export class PlayerService {
     return player.teams.map((team) => team.slug);
   }
 
-  public async updatePositions(players: PlayerWithPositions[], teamType: TeamType) {
+  public async updatePositions(
+    players: PlayerWithPositions[],
+    teamType: TeamType,
+  ) {
     const txResult = await prisma.$transaction(async (tx) => {
       const existingTeams = await tx.team.findMany({
         where: { type: teamType },
-      })
+      });
 
       await tx.playerPosition.deleteMany({
         where: {
           teamType: teamType,
-        }
-      })
+        },
+      });
 
-      logger.debug(`Deleted existing player positions for team type ${teamType}`);
+      logger.debug(
+        `Deleted existing player positions for team type ${teamType}`,
+      );
 
       const newTeamPositions = players
-        .flatMap((player) => player.positions.find((p) => p.teamType === teamType))
+        .flatMap((player) =>
+          player.positions.find((p) => p.teamType === teamType),
+        )
         .filter((p) => Boolean(p))
-        .map((p) => ({ teamIndex: p!.teamIndex, position: p!.position, teamType, playerId: p!.playerId }));
+        .map((p) => ({
+          teamIndex: p!.teamIndex,
+          position: p!.position,
+          teamType,
+          playerId: p!.playerId,
+        }));
 
       for (const pos of newTeamPositions) {
-
         const exists = await tx.player.findFirst({
-          where: { OR: [{ id: pos.playerId }, { fullName: players.find(p => p.id === pos.playerId)?.fullName }] },
-        })
+          where: {
+            OR: [
+              { id: pos.playerId },
+              {
+                fullName: players.find((p) => p.id === pos.playerId)?.fullName,
+              },
+            ],
+          },
+        });
 
-        logger.debug(`Checking existence of player with ID ${pos.playerId}: ${exists ? "found" : "not found"}`);
+        logger.debug(
+          `Checking existence of player with ID ${pos.playerId}: ${exists ? "found" : "not found"}`,
+        );
 
         const oldId = pos.playerId;
         if (!exists) {
-          logger.debug(`Player with ID ${pos.playerId} does not exist, creating...`);
+          logger.debug(
+            `Player with ID ${pos.playerId} does not exist, creating...`,
+          );
           const playerData = players.find((p) => p.id === pos.playerId);
           if (!playerData) {
-            logger.warn(`No player data found for ID ${pos.playerId}, skipping position`);
+            logger.warn(
+              `No player data found for ID ${pos.playerId}, skipping position`,
+            );
             pos.playerId = null!;
             continue;
           }
           const result = await tx.player.create({
             data: {
               fullName: playerData.fullName,
-            }
-          })
+            },
+          });
           pos.playerId = result.id;
-          logger.info(`Created new player: ${result.fullName} (ID: ${result.id})`);
+          logger.info(
+            `Created new player: ${result.fullName} (ID: ${result.id})`,
+          );
         } else {
           pos.playerId = exists.id;
         }
@@ -311,18 +341,24 @@ export class PlayerService {
           }
         }
 
-        const team = existingTeams.find(t => t.type === pos.teamType && t.groupIndex === pos.teamIndex);
+        const team = existingTeams.find(
+          (t) => t.type === pos.teamType && t.groupIndex === pos.teamIndex,
+        );
         if (!team) {
-          logger.debug(`Team of type ${pos.teamType} and index ${pos.teamIndex} does not exist, creating...`);
+          logger.debug(
+            `Team of type ${pos.teamType} and index ${pos.teamIndex} does not exist, creating...`,
+          );
           const result = await tx.team.create({
             data: {
               name: `${translateTeamType(teamType)} ${intToRoman(pos.teamIndex)}`,
               groupIndex: pos.teamIndex,
               type: teamType,
-              slug: slugify(`${translateTeamType(teamType)} ${intToRoman(pos.teamIndex)}`),
+              slug: slugify(
+                `${translateTeamType(teamType)} ${intToRoman(pos.teamIndex)}`,
+              ),
               inviteToken: generateInviteToken(),
-            }
-          })
+            },
+          });
           existingTeams.push(result);
           logger.info(`Created new team: ${result.name}`);
         }
@@ -332,7 +368,9 @@ export class PlayerService {
         data: newTeamPositions.filter((p) => p.playerId != null),
       });
 
-      logger.info(`Persisted ${newTeamPositions.length} player positions for team type ${teamType}`);
+      logger.info(
+        `Persisted ${newTeamPositions.length} player positions for team type ${teamType}`,
+      );
 
       // clean up players that are not in the team anymore
       const faultyPlayersInTeam = await tx.player.findMany({
@@ -340,33 +378,35 @@ export class PlayerService {
           teams: {
             some: {
               type: teamType,
-            }
+            },
           },
           positions: {
             none: {
               teamType: teamType,
-            }
-          }
+            },
+          },
         },
         include: {
           teams: true,
-        }
-      })
+        },
+      });
 
       for (const player of faultyPlayersInTeam) {
-        const slug = player.teams.filter(t => t.type === teamType)[0]?.slug;
+        const slug = player.teams.filter((t) => t.type === teamType)[0]?.slug;
         if (!slug) continue;
         await tx.team.update({
           where: {
-            slug
+            slug,
           },
           data: {
             members: {
               disconnect: { id: player.id },
-            }
-          }
-        })
-        logger.info(`Removed player ${player.fullName} from team ${slug} due to missing position`);
+            },
+          },
+        });
+        logger.info(
+          `Removed player ${player.fullName} from team ${slug} due to missing position`,
+        );
       }
     });
 

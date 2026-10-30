@@ -82,11 +82,12 @@ export const getRandomString = (length: number) =>
     .map((b) => b.toString(36))
     .join("");
 
-
 // @ts-expect-error
 export const getJwtOrThrow = (c: Context) => {
   const authHeader = c.req.header("Authorization");
-  const token = authHeader?.startsWith("Bearer ") ? authHeader.replace("Bearer ", "") : authHeader
+  const token = authHeader?.startsWith("Bearer ")
+    ? authHeader.replace("Bearer ", "")
+    : authHeader;
   if (!token) {
     throw new HTTPException(401, { message: "Unauthorized" });
   }

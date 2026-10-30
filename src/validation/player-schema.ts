@@ -19,15 +19,20 @@ export const PLAYER_IDS_SCHEMA = z.object({
   playerIds: z.array(playerIdSchema),
 });
 
-
 export const POST_PLAYER_POSITIONS_SCHEMA = z.object({
-  players: z.array(z.object({
-    id: z.string(),
-    fullName: z.string().min(3).max(100),
-    positions: z.array(z.object({
-      teamType: z.enum(TeamType),
-      teamIndex: z.number(),
-      position: z.coerce.number(),
-    }).loose()),
-  }))
+  players: z.array(
+    z.object({
+      id: z.string(),
+      fullName: z.string().min(3).max(100),
+      positions: z.array(
+        z
+          .object({
+            teamType: z.enum(TeamType),
+            teamIndex: z.number(),
+            position: z.coerce.number(),
+          })
+          .loose(),
+      ),
+    }),
+  ),
 });

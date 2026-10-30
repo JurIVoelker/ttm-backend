@@ -36,10 +36,13 @@ authController.use(
       c.req.header("x-real-ip") ??
       "unknown",
     handler: (c) => {
-      logger.warn({ ip: getClientIp(c), path: c.req.path }, "Auth rate limit exceeded");
+      logger.warn(
+        { ip: getClientIp(c), path: c.req.path },
+        "Auth rate limit exceeded",
+      );
       return c.json({ message: "Too many requests" }, 429);
     },
-  })
+  }),
 );
 
 authController.post(
@@ -166,7 +169,10 @@ authController.post("/register", validateJSON(REGISTER_SCHEMA), async (c) => {
 
   const credentialsExist = await authService.credentialsExist(email);
   if (credentialsExist) {
-    logger.warn({ email, ip }, "Registration attempt with existing credentials");
+    logger.warn(
+      { email, ip },
+      "Registration attempt with existing credentials",
+    );
     return c.json({ message: "Bad Request" }, 409);
   }
 
@@ -176,24 +182,39 @@ authController.post("/register", validateJSON(REGISTER_SCHEMA), async (c) => {
   return c.json({ message: "User registered successfully" });
 });
 
-authController.post("/leader/password-reset", validateJSON(REQUEST_PASSWORD_RESET_SCHEMA), async (c) => {
-  const { email } = c.get("json");
+authController.post(
+  "/leader/password-reset",
+  validateJSON(REQUEST_PASSWORD_RESET_SCHEMA),
+  async (c) => {
+    const { email } = c.get("json");
 
-  await authService.requestPasswordReset(email);
+    await authService.requestPasswordReset(email);
 
-  await sleep(Math.random() * 300 + 100);
-  return c.json({ message: "If an account with that email exists, a password reset link has been sent" });
-})
+    await sleep(Math.random() * 300 + 100);
+    return c.json({
+      message:
+        "If an account with that email exists, a password reset link has been sent",
+    });
+  },
+);
 
-authController.post("/leader/password-reset/validate", validateJSON(PASSWORD_RESET_SCHEMA), async (c) => {
-  const { email, password, token } = c.get("json");
+authController.post(
+  "/leader/password-reset/validate",
+  validateJSON(PASSWORD_RESET_SCHEMA),
+  async (c) => {
+    const { email, password, token } = c.get("json");
 
-  await sleep(Math.random() * 300 + 100);
+    await sleep(Math.random() * 300 + 100);
 
-  const response = await authService.verifyPasswordReset(email, token, password);
+    const response = await authService.verifyPasswordReset(
+      email,
+      token,
+      password,
+    );
 
-  return response
-});
+    return response;
+  },
+);
 
 authController.post("/refresh", async (c) => {
   const rawJwt = c.req.header("Authorization")?.replace("Bearer ", "");
@@ -229,7 +250,11 @@ authController.post("/refresh", async (c) => {
   const excludePlayer = Boolean(c.req.query("excludePlayer"));
 
   let playerId: string | undefined = undefined;
-  if (player?.id && await playerService.exists(player?.id) && !excludePlayer) {
+  if (
+    player?.id &&
+    (await playerService.exists(player?.id)) &&
+    !excludePlayer
+  ) {
     playerId = player?.id;
   }
 
@@ -241,20 +266,23 @@ authController.post("/refresh", async (c) => {
   return c.json({ jwt });
 });
 
-authController.get("/inviteToken/players/:teamSlug", validatePath(TEAM_SLUG_PATH), async (c) => {
-  const { teamSlug } = c.get("path");
-  const inviteToken = getJwtOrThrow(c);
-  const validInviteToken = await teamService.getInviteToken(teamSlug);
+authController.get(
+  "/inviteToken/players/:teamSlug",
+  validatePath(TEAM_SLUG_PATH),
+  async (c) => {
+    const { teamSlug } = c.get("path");
+    const inviteToken = getJwtOrThrow(c);
+    const validInviteToken = await teamService.getInviteToken(teamSlug);
 
-  if (inviteToken !== validInviteToken) {
-    throw new HTTPException(403, { message: "Forbidden" });
-  }
+    if (inviteToken !== validInviteToken) {
+      throw new HTTPException(403, { message: "Forbidden" });
+    }
 
-  const players = await playerService.findByTeamSlug(teamSlug);
+    const players = await playerService.findByTeamSlug(teamSlug);
 
-  return c.json(players);
-});
-
+    return c.json(players);
+  },
+);
 
 authController.post("/logout", async (c) => {
   const _c = await authService.deleteCookies(c);

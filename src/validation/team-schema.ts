@@ -31,7 +31,6 @@ export const TEAM_SLUG_PATH = z.object({
   teamSlug: validateTeamSlug,
 });
 
-
 export const TEAM_TYPE_PATH = z.object({
   teamType: z.enum(TeamType),
 });

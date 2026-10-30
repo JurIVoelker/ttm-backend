@@ -65,7 +65,10 @@ export class AuthService {
     const refreshTokensDeleted = (
       await prisma.refreshToken.deleteMany({
         where: {
-          AND: [{ userEmail: email }, { expiresAt: { lt: new Date(new Date().valueOf() - 30 * 1000) } }],
+          AND: [
+            { userEmail: email },
+            { expiresAt: { lt: new Date(new Date().valueOf() - 30 * 1000) } },
+          ],
         },
       })
     ).count;
@@ -110,9 +113,9 @@ export class AuthService {
     const isAdmin = await adminService.findByEmail(email);
     const adminPayload = isAdmin
       ? {
-        email,
-        id: isAdmin.id,
-      }
+          email,
+          id: isAdmin.id,
+        }
       : undefined;
     return adminPayload;
   }
@@ -122,10 +125,10 @@ export class AuthService {
     const leaderPayload =
       leaderAt.leaderId && leaderAt.teams.length > 0
         ? {
-          email,
-          id: leaderAt.leaderId!,
-          teams: leaderAt.teams,
-        }
+            email,
+            id: leaderAt.leaderId!,
+            teams: leaderAt.teams,
+          }
         : undefined;
 
     return leaderPayload;
@@ -147,9 +150,9 @@ export class AuthService {
     const playerPayload =
       playerId && teams
         ? {
-          id: playerId,
-          teams,
-        }
+            id: playerId,
+            teams,
+          }
         : undefined;
 
     return playerPayload;
@@ -301,9 +304,11 @@ export class AuthService {
       },
     });
 
-    const finishedResets = resets.filter((reset) => reset.expiresAt < new Date());
+    const finishedResets = resets.filter(
+      (reset) => reset.expiresAt < new Date(),
+    );
     const unfinishedResets = resets.filter(
-      (reset) => reset.expiresAt > new Date()
+      (reset) => reset.expiresAt > new Date(),
     );
 
     await prisma.passwordReset.deleteMany({
@@ -334,7 +339,7 @@ export class AuthService {
       logger.warn({ emailsSentToday }, "Too many emails sent today");
       return new Response(
         JSON.stringify({ ok: false, error: "Email limit reached for today" }),
-        { status: 403 }
+        { status: 403 },
       );
     }
 
@@ -366,7 +371,7 @@ export class AuthService {
       PasswordResetEmail({ ...data, token: "token" }),
       {
         plainText: true,
-      }
+      },
     );
 
     await prisma.emailsSent.create({
@@ -378,8 +383,11 @@ export class AuthService {
     });
   }
 
-
-  public async verifyPasswordReset(email: string, token: string, password: string) {
+  public async verifyPasswordReset(
+    email: string,
+    token: string,
+    password: string,
+  ) {
     const credentials = await prisma.userCredentials.findFirst({
       where: {
         email,

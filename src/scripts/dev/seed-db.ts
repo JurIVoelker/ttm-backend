@@ -38,7 +38,10 @@ const matchService = new MatchService();
   await adminService.create(defaultUser);
 
   await authService.createUserCredentials(TEST_CREDENTIALS_EMAIL, "123");
-  const leader2 = await leaderService.create({ email: TEST_CREDENTIALS_EMAIL, fullName: "Another Leader" });
+  const leader2 = await leaderService.create({
+    email: TEST_CREDENTIALS_EMAIL,
+    fullName: "Another Leader",
+  });
   await teamService.addLeader({ teamSlug: team2.slug, leaderId: leader2.id });
 
   const player = await playerService.create(defaultPlayer);

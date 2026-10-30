@@ -30,8 +30,12 @@ const AUTO_CONFIRM = process.argv.includes("--yes");
   console.log(`Found ${misassignedMatches.length} misassigned match(es):\n`);
   for (const { match, expectedTeamSlug } of misassignedMatches) {
     console.log(`  ${match.id}`);
-    console.log(`    ${format(new Date(match.time), "yyyy-MM-dd HH:mm")} vs ${match.enemyName} (${match.isHomeGame ? "home" : "away"})`);
-    console.log(`    stored on "${match.teamSlug}", belongs to "${expectedTeamSlug}" -> DELETE\n`);
+    console.log(
+      `    ${format(new Date(match.time), "yyyy-MM-dd HH:mm")} vs ${match.enemyName} (${match.isHomeGame ? "home" : "away"})`,
+    );
+    console.log(
+      `    stored on "${match.teamSlug}", belongs to "${expectedTeamSlug}" -> DELETE\n`,
+    );
   }
 
   if (DRY_RUN) {
@@ -52,7 +56,9 @@ const AUTO_CONFIRM = process.argv.includes("--yes");
   });
 
   console.log(`\nDeleted ${count} match(es).`);
-  console.log("Run a sync afterwards to re-create them under the correct team.");
+  console.log(
+    "Run a sync afterwards to re-create them under the correct team.",
+  );
   process.exit(0);
 })().catch((err) => {
   console.error("Patching misassigned matches failed:", err);

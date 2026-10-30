@@ -7,4 +7,4 @@ export const dtoFromKeys = (obj: Record<string, any>, keys: string[]) => {
   });
 
   return dto;
-}
+};

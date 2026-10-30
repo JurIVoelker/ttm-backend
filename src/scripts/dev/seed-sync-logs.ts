@@ -1,5 +1,8 @@
 import { prisma } from "../../prisma/prisma";
-import { SyncLogDetails, SyncMatchDetail } from "../../service/sync-log-service";
+import {
+  SyncLogDetails,
+  SyncMatchDetail,
+} from "../../service/sync-log-service";
 
 const daysAgo = (days: number, hour: number, minute: number): Date => {
   const date = new Date();
@@ -46,10 +49,20 @@ const seedLogs: SeedLog[] = [
         match("TTC Klingenmünster I", "TV Wörth II", matchAt(4, 18, 0)),
       ],
       updatedMatches: [
-        match("TTC Klingenmünster II", "SV Maximiliansau I", matchAt(6, 19, 30), "Anstoßzeit geändert"),
+        match(
+          "TTC Klingenmünster II",
+          "SV Maximiliansau I",
+          matchAt(6, 19, 30),
+          "Anstoßzeit geändert",
+        ),
       ],
       failedSyncs: [
-        match("Unknown Club III", "TTC Klingenmünster III", matchAt(5, 11, 0), "Verein nicht zugeordnet"),
+        match(
+          "Unknown Club III",
+          "TTC Klingenmünster III",
+          matchAt(5, 11, 0),
+          "Verein nicht zugeordnet",
+        ),
       ],
     },
   },
@@ -59,7 +72,11 @@ const seedLogs: SeedLog[] = [
     includeRRSync: true,
     details: {
       successfulSyncs: [
-        match("TTC Klingenmünster I", "TTC Bad Bergzabern II", matchAt(3, 19, 30)),
+        match(
+          "TTC Klingenmünster I",
+          "TTC Bad Bergzabern II",
+          matchAt(3, 19, 30),
+        ),
         match("SV Maximiliansau I", "TTC Klingenmünster II", matchAt(4, 14, 0)),
         match("TTC Klingenmünster III", "TV Kandel I", matchAt(5, 10, 0)),
       ],
@@ -79,7 +96,12 @@ const seedLogs: SeedLog[] = [
         match("TTC Klingenmünster IV", "TV Rülzheim II", matchAt(11, 14, 0)),
       ],
       updatedMatches: [
-        match("TTC Klingenmünster II", "TTC Bad Bergzabern I", matchAt(7, 19, 30), "Halle geändert"),
+        match(
+          "TTC Klingenmünster II",
+          "TTC Bad Bergzabern I",
+          matchAt(7, 19, 30),
+          "Halle geändert",
+        ),
       ],
       failedSyncs: [],
     },
@@ -104,9 +126,24 @@ const seedLogs: SeedLog[] = [
     details: {
       successfulSyncs: [],
       updatedMatches: [
-        match("TTC Klingenmünster I", "SV Maximiliansau II", matchAt(14, 19, 30), "Anstoßzeit geändert"),
-        match("TTC Klingenmünster II", "TV Wörth III", matchAt(15, 18, 0), "Heimrecht getauscht"),
-        match("TTC Klingenmünster III", "TuS Göcklingen II", matchAt(16, 11, 0), "Adresse geändert"),
+        match(
+          "TTC Klingenmünster I",
+          "SV Maximiliansau II",
+          matchAt(14, 19, 30),
+          "Anstoßzeit geändert",
+        ),
+        match(
+          "TTC Klingenmünster II",
+          "TV Wörth III",
+          matchAt(15, 18, 0),
+          "Heimrecht getauscht",
+        ),
+        match(
+          "TTC Klingenmünster III",
+          "TuS Göcklingen II",
+          matchAt(16, 11, 0),
+          "Adresse geändert",
+        ),
       ],
       failedSyncs: [],
     },
@@ -125,8 +162,18 @@ const seedLogs: SeedLog[] = [
       ],
       updatedMatches: [],
       failedSyncs: [
-        match("TV Unbekannt I", "TTC Klingenmünster I", matchAt(17, 19, 30), "Verein nicht zugeordnet"),
-        match("TTC Klingenmünster VI", "SV ??? II", matchAt(22, 11, 0), "Gegner nicht gefunden"),
+        match(
+          "TV Unbekannt I",
+          "TTC Klingenmünster I",
+          matchAt(17, 19, 30),
+          "Verein nicht zugeordnet",
+        ),
+        match(
+          "TTC Klingenmünster VI",
+          "SV ??? II",
+          matchAt(22, 11, 0),
+          "Gegner nicht gefunden",
+        ),
       ],
     },
   },

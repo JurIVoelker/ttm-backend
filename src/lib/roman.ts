@@ -13,7 +13,7 @@ export const romanToInt = (s: string): number => {
     const currentValue = romanNumerals[s[i].toUpperCase()];
     if (!currentValue) {
       throw new Error(`Invalid Roman numeral character: ${s[i]}`);
-    };
+    }
     if (currentValue < prevValue) {
       total -= currentValue;
     } else {
@@ -22,23 +22,24 @@ export const romanToInt = (s: string): number => {
     prevValue = currentValue;
   }
   return total;
-}
+};
 
 export function intToRoman(num: number): string {
-  if (num < 1 || num > 99) throw new RangeError('Number must be between 1 and 99');
+  if (num < 1 || num > 99)
+    throw new RangeError("Number must be between 1 and 99");
 
   const romanNumerals: [number, string][] = [
-    [90, 'XC'],
-    [50, 'L'],
-    [40, 'XL'],
-    [10, 'X'],
-    [9, 'IX'],
-    [5, 'V'],
-    [4, 'IV'],
-    [1, 'I'],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
   ];
 
-  let result = '';
+  let result = "";
   let tens = Math.floor(num / 10) * 10;
   let ones = num % 10;
 

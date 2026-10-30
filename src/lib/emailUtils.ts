@@ -19,12 +19,11 @@ export const sendEmail = async ({
   subject,
   data,
 }: sendEmailProps) => {
-
   const { RESEND_API_KEY, RESEND_EMAIL_FROM } = process.env;
 
   if (!RESEND_API_KEY || !RESEND_EMAIL_FROM) {
     throw new Error(
-      "Resend API key or email from address is not set in environment variables"
+      "Resend API key or email from address is not set in environment variables",
     );
   }
 

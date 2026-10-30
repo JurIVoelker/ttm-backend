@@ -1,7 +1,12 @@
 import slugify from "slugify";
 import logger from "../lib/logger";
 import { prisma } from "../prisma/prisma";
-import { TTApiMatch, TTApiMatchesReturnType, TTApiPlayersReturnType, SyncPlayersReturnType } from "../types/sync";
+import {
+  TTApiMatch,
+  TTApiMatchesReturnType,
+  TTApiPlayersReturnType,
+  SyncPlayersReturnType,
+} from "../types/sync";
 import { format, isEqual, previousMonday } from "date-fns";
 import { Match, MatchType, Team } from "../prisma/generated";
 import { getTeamIndex, getTeamType } from "../lib/team";
@@ -13,7 +18,7 @@ import { isRR, isRRMatch, resolveMatchTeams } from "../lib/match";
 const { TT_API_KEY } = process.env;
 if (!TT_API_KEY) {
   logger.fatal("TT_API_KEY is not set in environment variables");
-  1
+  1;
 }
 
 export type MisassignedMatch = {
@@ -44,9 +49,9 @@ export class SyncService {
             ...(TT_API_KEY && { Authorization: TT_API_KEY }),
           },
           cache: "no-store",
-        }
+        },
       );
-      return await response.json() as TTApiMatchesReturnType;
+      return (await response.json()) as TTApiMatchesReturnType;
     } catch (err) {
       logger.error({ err }, "TT API fetch failed");
       throw err;
@@ -67,7 +72,11 @@ export class SyncService {
     try {
       const teamType = getTeamType(allyTeamName);
       const teamIndex = getTeamIndex(allyTeamName);
-      return teams.find((team) => team.type === teamType && team.groupIndex === teamIndex) ?? null;
+      return (
+        teams.find(
+          (team) => team.type === teamType && team.groupIndex === teamIndex,
+        ) ?? null
+      );
     } catch {
       // Could not parse team type/index from the name.
       return null;
@@ -78,9 +87,11 @@ export class SyncService {
     const data = await this.fetchMatches();
 
     if (!includeIgnored) {
-      const ignoredMatchIds = (await prisma.hiddenMatch.findMany()).flatMap((hiddenMatch) => hiddenMatch.id);
+      const ignoredMatchIds = (await prisma.hiddenMatch.findMany()).flatMap(
+        (hiddenMatch) => hiddenMatch.id,
+      );
       data.matches = data.matches.filter(
-        (match) => !ignoredMatchIds.includes(match.id)
+        (match) => !ignoredMatchIds.includes(match.id),
       );
     }
 
@@ -96,8 +107,9 @@ export class SyncService {
     const settings = await this.getSettings();
     if (settings?.includeRRSync === false) {
       filteredMatches = matches.filter((match) => {
-        const isRRMatch = new Date(match.datetime)
-          .getMonth() >= 0 && new Date(match.datetime).getMonth() <= 5
+        const isRRMatch =
+          new Date(match.datetime).getMonth() >= 0 &&
+          new Date(match.datetime).getMonth() <= 5;
 
         return !isRRMatch;
       });
@@ -116,7 +128,7 @@ export class SyncService {
       const currentDate = new Date();
       currentDate.setHours(0, 0, 0, 0);
       return matchDate >= currentDate;
-    })
+    });
 
     return filteredMatches;
   }
@@ -128,13 +140,17 @@ export class SyncService {
    * same team while the other team had none. Matches whose team cannot be resolved are
    * skipped — an unknown team name must never be treated as a repair candidate.
    */
-  public async findMisassignedMatches(matches?: TTApiMatch[]): Promise<MisassignedMatch[]> {
+  public async findMisassignedMatches(
+    matches?: TTApiMatch[],
+  ): Promise<MisassignedMatch[]> {
     const apiMatches = matches ?? (await this.fetchMatches()).matches;
     const existingTeams = await prisma.team.findMany();
     const existingMatches = await prisma.match.findMany({
       where: { id: { in: apiMatches.map((match) => match.id) } },
     });
-    const matchesById = new Map(existingMatches.map((match) => [match.id, match]));
+    const matchesById = new Map(
+      existingMatches.map((match) => [match.id, match]),
+    );
 
     const misassignedMatches: MisassignedMatch[] = [];
 
@@ -146,7 +162,11 @@ export class SyncService {
       const expectedTeam = this.resolveTeam(allyTeamName, existingTeams);
       if (!expectedTeam || match.teamSlug === expectedTeam.slug) continue;
 
-      misassignedMatches.push({ match, expectedTeamSlug: expectedTeam.slug, apiMatch });
+      misassignedMatches.push({
+        match,
+        expectedTeamSlug: expectedTeam.slug,
+        apiMatch,
+      });
     }
 
     return misassignedMatches;
@@ -175,9 +195,7 @@ export class SyncService {
         continue;
       }
 
-      if (
-        !isEqual(new Date(match.time), new Date(fetchedMatch.datetime))
-      ) {
+      if (!isEqual(new Date(match.time), new Date(fetchedMatch.datetime))) {
         unequalTimeMatchesBefore.push(match);
         unequalTimeMatches.push(fetchedMatch);
       }
@@ -216,9 +234,11 @@ export class SyncService {
         data: {
           autoSync: false,
           includeRRSync: isRR(),
-        }
-      })
-      logger.info("No settings found in database, created default settings with autoSync and includeRRSync set to false");
+        },
+      });
+      logger.info(
+        "No settings found in database, created default settings with autoSync and includeRRSync set to false",
+      );
     }
 
     return settings;
@@ -234,21 +254,25 @@ export class SyncService {
       data: {
         autoSync,
         includeRRSync,
-      }
-    })
+      },
+    });
   }
 
   public async getChanges() {
     const fetchedMatches = (await this.getData()).matches;
     const filteredMatches = await this.filterMatchesInFuture(fetchedMatches);
-    const inconsistencies = await this.categorizeInconsistencies(filteredMatches);
+    const inconsistencies =
+      await this.categorizeInconsistencies(filteredMatches);
 
     return inconsistencies;
   }
 
   public async addMissingMatches(missingMatches: TTApiMatch[]) {
     const existingTeams = await prisma.team.findMany();
-    logger.info({ missingMatches: missingMatches.length }, "Number of missing matches to sync");
+    logger.info(
+      { missingMatches: missingMatches.length },
+      "Number of missing matches to sync",
+    );
 
     const successfulSyncs = [];
     const failedSyncs = [];
@@ -258,11 +282,18 @@ export class SyncService {
 
       const existingTeam = this.resolveTeam(allyTeamName, existingTeams);
       if (!existingTeam) {
-        logger.warn({ teamName: allyTeamName }, "Team does not exist in database, skipping match sync");
+        logger.warn(
+          { teamName: allyTeamName },
+          "Team does not exist in database, skipping match sync",
+        );
         failedSyncs.push(match);
         continue;
       }
-      const matchType: MatchType = match.league.name.toLowerCase().includes("pokal") ? "CUP" : "REGULAR";
+      const matchType: MatchType = match.league.name
+        .toLowerCase()
+        .includes("pokal")
+        ? "CUP"
+        : "REGULAR";
 
       await prisma.match.create({
         data: {
@@ -274,21 +305,28 @@ export class SyncService {
           type: matchType,
           location: {
             create: {
-              city: match.location.address.city + " " + match.location.address.zip,
+              city:
+                match.location.address.city + " " + match.location.address.zip,
               streetAddress: match.location.address.street,
               hallName: match.location.name,
-            }
-          }
-        }
-      })
-      logger.info({ matchId: match.id, time: format(new Date(match.datetime), "yyyy-MM-dd HH:mm") }, "Added missing match to database");
+            },
+          },
+        },
+      });
+      logger.info(
+        {
+          matchId: match.id,
+          time: format(new Date(match.datetime), "yyyy-MM-dd HH:mm"),
+        },
+        "Added missing match to database",
+      );
       successfulSyncs.push(match);
     }
 
     return {
       successfulSyncs,
       failedSyncs,
-    }
+    };
   }
 
   public async updateMatches(matches: TTApiMatch[]) {
@@ -302,13 +340,14 @@ export class SyncService {
           time: new Date(match.datetime),
           location: {
             update: {
-              city: match.location.address.city + " " + match.location.address.zip,
+              city:
+                match.location.address.city + " " + match.location.address.zip,
               streetAddress: match.location.address.street,
               hallName: match.location.name,
-            }
+            },
           },
-        }
-      })
+        },
+      });
     }
     return matches;
   }
@@ -318,7 +357,9 @@ export class SyncService {
    * regular sync re-creates them from scratch — and deleting first is required anyway, since
    * `addMissingMatches` creates by tt-api id and would collide with the stale row.
    */
-  public async deleteMisassignedMatches(misassignedMatches: MisassignedMatch[]) {
+  public async deleteMisassignedMatches(
+    misassignedMatches: MisassignedMatch[],
+  ) {
     if (misassignedMatches.length === 0) return misassignedMatches;
 
     await prisma.match.deleteMany({
@@ -328,7 +369,7 @@ export class SyncService {
     for (const { match, expectedTeamSlug } of misassignedMatches) {
       logger.info(
         { matchId: match.id, storedTeamSlug: match.teamSlug, expectedTeamSlug },
-        "Removed match that was stored on the wrong team"
+        "Removed match that was stored on the wrong team",
       );
     }
 
@@ -344,7 +385,9 @@ export class SyncService {
 
     try {
       const changes = await this.getChanges();
-      const repairedMatches = await this.deleteMisassignedMatches(changes.misassignedMatches);
+      const repairedMatches = await this.deleteMisassignedMatches(
+        changes.misassignedMatches,
+      );
       const missingMatchesResult = await this.addMissingMatches([
         ...changes.missingMatches,
         ...repairedMatches.map(({ apiMatch }) => apiMatch),
@@ -352,7 +395,7 @@ export class SyncService {
       const updatedMatchesResult = await this.updateMatches([
         ...changes.unequalTimeMatches,
         ...changes.unequalHomeGameMatches,
-        ...changes.unequalLocationMatches
+        ...changes.unequalLocationMatches,
       ]);
 
       await this.syncLogService.create({
@@ -364,31 +407,40 @@ export class SyncService {
         failedSyncsCount: missingMatchesResult.failedSyncs.length,
         updatedMatchesCount: updatedMatchesResult.length,
         details: {
-          successfulSyncs: missingMatchesResult.successfulSyncs.map(toMatchDetail),
+          successfulSyncs:
+            missingMatchesResult.successfulSyncs.map(toMatchDetail),
           failedSyncs: missingMatchesResult.failedSyncs.map(toMatchDetail),
           updatedMatches: updatedMatchesResult.map(toMatchDetail),
-          repairedMatches: repairedMatches.map(({ apiMatch, match, expectedTeamSlug }) => ({
-            ...toMatchDetail(apiMatch),
-            reason: `was stored on "${match.teamSlug}", belongs to "${expectedTeamSlug}"`,
-          })),
+          repairedMatches: repairedMatches.map(
+            ({ apiMatch, match, expectedTeamSlug }) => ({
+              ...toMatchDetail(apiMatch),
+              reason: `was stored on "${match.teamSlug}", belongs to "${expectedTeamSlug}"`,
+            }),
+          ),
         },
       });
 
-      let reportMessage =
-        `## Auto Sync Report (v1) ${format(new Date(), "yyyy-MM-dd HH:mm")}`;
+      let reportMessage = `## Auto Sync Report (v1) ${format(new Date(), "yyyy-MM-dd HH:mm")}`;
 
       const successfulSyncsReport = `Successful syncs: ${missingMatchesResult.successfulSyncs.length}`;
-      const failedSyncsReport =
-        `Failed syncs: ${missingMatchesResult.failedSyncs.length}:
-${missingMatchesResult.failedSyncs.slice(0, 10).map((match) => `- ${match.teams.home.name} vs ${match.teams.away.name} on ${format(new Date(match.datetime), "yyyy-MM-dd HH:mm")}`).join("\n")}
+      const failedSyncsReport = `Failed syncs: ${missingMatchesResult.failedSyncs.length}:
+${missingMatchesResult.failedSyncs
+  .slice(0, 10)
+  .map(
+    (match) =>
+      `- ${match.teams.home.name} vs ${match.teams.away.name} on ${format(new Date(match.datetime), "yyyy-MM-dd HH:mm")}`,
+  )
+  .join("\n")}
 ${missingMatchesResult.failedSyncs.length > 10 ? `...and ${missingMatchesResult.failedSyncs.length - 10} more` : ""}`;
 
-      const missingMatchesReport =
-        `### New Matches
+      const missingMatchesReport = `### New Matches
 ${successfulSyncsReport}
 ${missingMatchesResult.failedSyncs.length > 0 ? failedSyncsReport : ""}`;
 
-      if (missingMatchesResult.successfulSyncs.length > 0 || missingMatchesResult.failedSyncs.length > 0) {
+      if (
+        missingMatchesResult.successfulSyncs.length > 0 ||
+        missingMatchesResult.failedSyncs.length > 0
+      ) {
         reportMessage += "\n" + missingMatchesReport;
       }
 
@@ -398,7 +450,13 @@ ${missingMatchesResult.failedSyncs.length > 0 ? failedSyncsReport : ""}`;
 
       if (repairedMatches.length > 0) {
         reportMessage += `\n### Repaired Matches: ${repairedMatches.length}
-${repairedMatches.slice(0, 10).map(({ match, expectedTeamSlug }) => `- ${match.id}: ${match.teamSlug} → ${expectedTeamSlug}`).join("\n")}
+${repairedMatches
+  .slice(0, 10)
+  .map(
+    ({ match, expectedTeamSlug }) =>
+      `- ${match.id}: ${match.teamSlug} → ${expectedTeamSlug}`,
+  )
+  .join("\n")}
 ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : ""}`;
       }
 
@@ -424,20 +482,24 @@ ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : "
     await prisma.hiddenMatch.createMany({
       data: ids.map((id) => ({ id })),
       skipDuplicates: true,
-    })
+    });
   }
 
   public async unignoreMatches(ids: string[]) {
     await prisma.hiddenMatch.deleteMany({
       where: {
         id: { in: ids },
-      }
-    })
+      },
+    });
   }
 
   public async getIgnoredMatches() {
-    const ignoredIds = (await prisma.hiddenMatch.findMany()).flatMap((hiddenMatch) => hiddenMatch.id);
-    const matches = (await this.getData(true)).matches.filter((match) => ignoredIds.includes(match.id));
+    const ignoredIds = (await prisma.hiddenMatch.findMany()).flatMap(
+      (hiddenMatch) => hiddenMatch.id,
+    );
+    const matches = (await this.getData(true)).matches.filter((match) =>
+      ignoredIds.includes(match.id),
+    );
     return matches;
   }
 
@@ -450,11 +512,14 @@ ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : "
           ...(TT_API_KEY && { Authorization: TT_API_KEY }),
         },
         cache: "no-store",
-      }
+      },
     );
-    const data = await response.json() as TTApiPlayersReturnType;
+    const data = (await response.json()) as TTApiPlayersReturnType;
 
-    const teamTypeMap = new Map<string, Array<{ name: string; QTTR: number; position: number; teamIndex: number }>>();
+    const teamTypeMap = new Map<
+      string,
+      Array<{ name: string; QTTR: number; position: number; teamIndex: number }>
+    >();
 
     for (const teamData of data.playerData) {
       let teamType: string;
@@ -463,7 +528,10 @@ ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : "
         teamType = getTeamType(teamData.teamName);
         teamIndex = getTeamIndex(teamData.teamName);
       } catch {
-        logger.warn({ teamName: teamData.teamName }, "Could not determine team type or index, skipping");
+        logger.warn(
+          { teamName: teamData.teamName },
+          "Could not determine team type or index, skipping",
+        );
         continue;
       }
 
@@ -503,12 +571,13 @@ ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : "
           },
           include: {
             team: true,
-          }
-        })
+          },
+        });
 
         const { allyTeamName, enemyName } = resolveMatchTeams(match);
 
-        let team = existingMatch && existingMatch.team ? existingMatch.team : null;
+        let team =
+          existingMatch && existingMatch.team ? existingMatch.team : null;
         if (!existingMatch) {
           team = this.resolveTeam(allyTeamName, await prisma.team.findMany());
         }
@@ -521,7 +590,10 @@ ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : "
             teamIndex = getTeamIndex(teamName);
             teamType = getTeamType(teamName);
           } catch {
-            logger.warn({ teamName }, "Could not determine team type or index, skipping match sync");
+            logger.warn(
+              { teamName },
+              "Could not determine team type or index, skipping match sync",
+            );
             skipped.push(match);
             continue;
           }
@@ -533,17 +605,20 @@ ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : "
               type: teamType,
               groupIndex: teamIndex,
               inviteToken: generateInviteToken(),
-            }
-          })
+            },
+          });
 
-          logger.info({ teamName, teamIndex, teamType }, "Created missing team in database");
+          logger.info(
+            { teamName, teamIndex, teamType },
+            "Created missing team in database",
+          );
         }
 
         const newLocation = {
           city: match.location.address.city + " " + match.location.address.zip,
           streetAddress: match.location.address.street,
           hallName: match.location.name,
-        }
+        };
 
         if (!existingMatch) {
           await prisma.match.create({
@@ -556,10 +631,18 @@ ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : "
               location: {
                 create: newLocation,
               },
-              type: match.league.name.toLowerCase().includes("pokal") ? "CUP" : "REGULAR",
-            }
-          })
-          logger.info({ matchId: match.id, time: format(new Date(match.datetime), "yyyy-MM-dd HH:mm") }, "Added missing match to database");
+              type: match.league.name.toLowerCase().includes("pokal")
+                ? "CUP"
+                : "REGULAR",
+            },
+          });
+          logger.info(
+            {
+              matchId: match.id,
+              time: format(new Date(match.datetime), "yyyy-MM-dd HH:mm"),
+            },
+            "Added missing match to database",
+          );
           created.push(match);
         } else {
           await prisma.match.update({
@@ -573,11 +656,17 @@ ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : "
                 upsert: {
                   create: newLocation,
                   update: newLocation,
-                }
-              }
-            }
-          })
-          logger.info({ matchId: match.id, time: format(new Date(match.datetime), "yyyy-MM-dd HH:mm") }, "Updated existing match in database");
+                },
+              },
+            },
+          });
+          logger.info(
+            {
+              matchId: match.id,
+              time: format(new Date(match.datetime), "yyyy-MM-dd HH:mm"),
+            },
+            "Updated existing match in database",
+          );
           updated.push(match);
         }
       }

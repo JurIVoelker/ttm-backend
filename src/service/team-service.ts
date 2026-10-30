@@ -92,10 +92,7 @@ export class TeamService {
 
   public async getTeams() {
     const teams = await prisma.team.findMany({
-      orderBy: [
-        { type: "asc" },
-        { groupIndex: "asc" },
-      ],
+      orderBy: [{ type: "asc" }, { groupIndex: "asc" }],
     });
 
     // Distinct (teamType, teamIndex) combos that have at least one "Meldung" (PlayerPosition)
@@ -126,9 +123,13 @@ export class TeamService {
     for (const player of players) {
       const playerTeamTypes = new Set(player.positions.map((p) => p.teamType));
       for (const teamType of playerTeamTypes) {
-        const teamTypeEntry = returnValue.find((entry) => entry.teamType === teamType);
+        const teamTypeEntry = returnValue.find(
+          (entry) => entry.teamType === teamType,
+        );
         if (!teamTypeEntry) continue;
-        teamTypeEntry.players.push(PlayerService.toSinglePositionDTO(player, teamType));
+        teamTypeEntry.players.push(
+          PlayerService.toSinglePositionDTO(player, teamType),
+        );
       }
     }
 

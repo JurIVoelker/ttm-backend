@@ -2,40 +2,46 @@ import { prisma } from "../prisma/prisma";
 import { updateUserIdentity } from "../lib/credentials";
 
 export class AdminService {
-  public async create({ email, fullName }: { email: string; fullName: string }) {
+  public async create({
+    email,
+    fullName,
+  }: {
+    email: string;
+    fullName: string;
+  }) {
     const admin = await prisma.admin.create({
       data: {
         email,
-        fullName
-      }
-    })
+        fullName,
+      },
+    });
     return admin;
   }
 
   public async findByEmail(email: string) {
     const admin = await prisma.admin.findFirst({
       where: {
-        email
-      }
-    })
+        email,
+      },
+    });
     return admin;
   }
 
   public async exists(email: string): Promise<boolean> {
     const admin = await prisma.admin.findFirst({
       where: {
-        email
-      }
-    })
+        email,
+      },
+    });
     return admin !== null;
   }
 
   public async existsById(id: string): Promise<boolean> {
     const admin = await prisma.admin.findFirst({
       where: {
-        id
-      }
-    })
+        id,
+      },
+    });
     return admin !== null;
   }
 
@@ -47,9 +53,9 @@ export class AdminService {
   public async delete(id: string) {
     await prisma.admin.delete({
       where: {
-        id
-      }
-    })
+        id,
+      },
+    });
   }
 
   public async update(args: { id: string; email?: string; fullName?: string }) {

@@ -6,4 +6,4 @@ export const UPDATE_USER_SCHEMA = z.object({
   id: z.string().min(1),
   email: z.email().optional(),
   fullName: z.string().min(3).max(100).optional(),
-})
+});

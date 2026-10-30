@@ -4,7 +4,11 @@ import { AdminService } from "../../service/admin-service";
 import { AuthService } from "../../service/auth-service";
 import { LeaderService } from "../../service/leader-service";
 import { TeamService } from "../../service/team-service";
-import { defaultPassword, defaultTeam, defaultUser } from "../helpers/test-constants";
+import {
+  defaultPassword,
+  defaultTeam,
+  defaultUser,
+} from "../helpers/test-constants";
 import { authenticate } from "../helpers/request-helper";
 import { request } from "../../lib/request";
 import { SyncLogService } from "../../service/sync-log-service";

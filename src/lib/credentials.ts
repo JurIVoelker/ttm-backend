@@ -15,7 +15,7 @@ import { prisma } from "../prisma/prisma";
  */
 export async function updateUserIdentity(
   role: "admin" | "leader",
-  { id, email, fullName }: { id: string; email?: string; fullName?: string }
+  { id, email, fullName }: { id: string; email?: string; fullName?: string },
 ) {
   return prisma.$transaction(async (tx) => {
     const entity =
@@ -24,19 +24,32 @@ export async function updateUserIdentity(
         : await tx.teamLeader.findUnique({ where: { id } });
 
     if (!entity) {
-      throw new HTTPException(404, { message: role === "admin" ? "Admin not found" : "Leader not found" });
+      throw new HTTPException(404, {
+        message: role === "admin" ? "Admin not found" : "Leader not found",
+      });
     }
 
     const newEmail = email && email !== entity.email ? email : undefined;
 
     if (newEmail) {
       const conflict =
-        (await tx.admin.findFirst({ where: { email: newEmail }, select: { id: true } })) ??
-        (await tx.teamLeader.findFirst({ where: { email: newEmail }, select: { id: true } })) ??
-        (await tx.userCredentials.findFirst({ where: { email: newEmail }, select: { id: true } }));
+        (await tx.admin.findFirst({
+          where: { email: newEmail },
+          select: { id: true },
+        })) ??
+        (await tx.teamLeader.findFirst({
+          where: { email: newEmail },
+          select: { id: true },
+        })) ??
+        (await tx.userCredentials.findFirst({
+          where: { email: newEmail },
+          select: { id: true },
+        }));
 
       if (conflict) {
-        throw new HTTPException(409, { message: "Email is already in use by another account" });
+        throw new HTTPException(409, {
+          message: "Email is already in use by another account",
+        });
       }
     }
 
@@ -47,11 +60,18 @@ export async function updateUserIdentity(
     }
 
     if (newEmail) {
-      await tx.userCredentials.updateMany({ where: { email: entity.email }, data: { email: newEmail } });
+      await tx.userCredentials.updateMany({
+        where: { email: entity.email },
+        data: { email: newEmail },
+      });
       await tx.refreshToken.deleteMany({ where: { userEmail: entity.email } });
       await tx.passwordReset.deleteMany({ where: { email: entity.email } });
     }
 
-    return { ...entity, email: newEmail ?? entity.email, fullName: fullName ?? entity.fullName };
+    return {
+      ...entity,
+      email: newEmail ?? entity.email,
+      fullName: fullName ?? entity.fullName,
+    };
   });
 }

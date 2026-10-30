@@ -62,25 +62,36 @@ describe("own-club derby sync", () => {
     expect(result.failedSyncs).toHaveLength(0);
     expect(result.successfulSyncs).toHaveLength(2);
 
-    const homeMatch = await prisma.match.findUniqueOrThrow({ where: { id: primary.id } });
+    const homeMatch = await prisma.match.findUniqueOrThrow({
+      where: { id: primary.id },
+    });
     expect(homeMatch.teamSlug).toBe(JU19_II_SLUG);
     expect(homeMatch.enemyName).toBe(JU19_III);
     expect(homeMatch.isHomeGame).toBe(true);
 
-    const awayMatch = await prisma.match.findUniqueOrThrow({ where: { id: duplicate.id } });
+    const awayMatch = await prisma.match.findUniqueOrThrow({
+      where: { id: duplicate.id },
+    });
     expect(awayMatch.teamSlug).toBe(JU19_III_SLUG);
     expect(awayMatch.enemyName).toBe(JU19_II);
     expect(awayMatch.isHomeGame).toBe(false);
 
-    expect(await prisma.match.count({ where: { teamSlug: JU19_II_SLUG } })).toBe(1);
-    expect(await prisma.match.count({ where: { teamSlug: JU19_III_SLUG } })).toBe(1);
+    expect(
+      await prisma.match.count({ where: { teamSlug: JU19_II_SLUG } }),
+    ).toBe(1);
+    expect(
+      await prisma.match.count({ where: { teamSlug: JU19_III_SLUG } }),
+    ).toBe(1);
   });
 
   test("findMisassignedMatches flags only the row on the wrong team", async () => {
     await createDerbyTeams();
     await seedBrokenState();
 
-    const misassigned = await syncService.findMisassignedMatches([primary, duplicate]);
+    const misassigned = await syncService.findMisassignedMatches([
+      primary,
+      duplicate,
+    ]);
 
     expect(misassigned).toHaveLength(1);
     expect(misassigned[0]?.match.id).toBe(duplicate.id);
@@ -92,7 +103,9 @@ describe("own-club derby sync", () => {
     await createDerbyTeams();
     await syncService.addMissingMatches([primary, duplicate]);
 
-    expect(await syncService.findMisassignedMatches([primary, duplicate])).toEqual([]);
+    expect(
+      await syncService.findMisassignedMatches([primary, duplicate]),
+    ).toEqual([]);
   });
 
   test("findMisassignedMatches ignores matches whose team is unknown", async () => {
@@ -109,65 +122,100 @@ describe("own-club derby sync", () => {
     await seedBrokenState();
 
     // Jugend 19 III does not exist, so the duplicate entry cannot be repaired.
-    expect(await syncService.findMisassignedMatches([primary, duplicate])).toEqual([]);
+    expect(
+      await syncService.findMisassignedMatches([primary, duplicate]),
+    ).toEqual([]);
   });
 
   // Same scenario, but against the live tt-api instead of the fixture, so a change in the
   // upstream payload shape shows up here.
-  test.skipIf(!process.env.TT_API_KEY)("manualSync against live tt-api data splits the derby", async () => {
-    await syncService.manualSync([DERBY_VR_PRIMARY_ID, DERBY_VR_DUPLICATE_ID]);
+  test.skipIf(!process.env.TT_API_KEY)(
+    "manualSync against live tt-api data splits the derby",
+    async () => {
+      await syncService.manualSync([
+        DERBY_VR_PRIMARY_ID,
+        DERBY_VR_DUPLICATE_ID,
+      ]);
 
-    const matches = await prisma.match.findMany({ orderBy: { teamSlug: "asc" } });
-    expect(matches.map((match) => [match.teamSlug, match.enemyName, match.isHomeGame])).toEqual([
-      [JU19_II_SLUG, JU19_III, true],
-      [JU19_III_SLUG, JU19_II, false],
-    ]);
-  });
+      const matches = await prisma.match.findMany({
+        orderBy: { teamSlug: "asc" },
+      });
+      expect(
+        matches.map((match) => [
+          match.teamSlug,
+          match.enemyName,
+          match.isHomeGame,
+        ]),
+      ).toEqual([
+        [JU19_II_SLUG, JU19_III, true],
+        [JU19_III_SLUG, JU19_II, false],
+      ]);
+    },
+  );
 
   test("deleting the misassigned row lets a following sync recreate it correctly", async () => {
     await createDerbyTeams();
     await seedBrokenState();
 
-    const misassigned = await syncService.findMisassignedMatches([primary, duplicate]);
+    const misassigned = await syncService.findMisassignedMatches([
+      primary,
+      duplicate,
+    ]);
     await syncService.deleteMisassignedMatches(misassigned);
 
     // The correct row survives, the wrong one is gone.
     expect(await prisma.match.count()).toBe(1);
-    expect(await prisma.match.count({ where: { teamSlug: JU19_II_SLUG } })).toBe(1);
+    expect(
+      await prisma.match.count({ where: { teamSlug: JU19_II_SLUG } }),
+    ).toBe(1);
 
-    await syncService.addMissingMatches(misassigned.map(({ apiMatch }) => apiMatch));
+    await syncService.addMissingMatches(
+      misassigned.map(({ apiMatch }) => apiMatch),
+    );
 
-    const recreated = await prisma.match.findUniqueOrThrow({ where: { id: duplicate.id } });
+    const recreated = await prisma.match.findUniqueOrThrow({
+      where: { id: duplicate.id },
+    });
     expect(recreated.teamSlug).toBe(JU19_III_SLUG);
     expect(recreated.enemyName).toBe(JU19_II);
     expect(recreated.isHomeGame).toBe(false);
   });
 
-  test.skipIf(!process.env.TT_API_KEY)("autoSync repairs an already broken database", async () => {
-    const discord = spyOn(NotificationService.prototype, "sendDiscordNotification").mockResolvedValue(undefined);
+  test.skipIf(!process.env.TT_API_KEY)(
+    "autoSync repairs an already broken database",
+    async () => {
+      const discord = spyOn(
+        NotificationService.prototype,
+        "sendDiscordNotification",
+      ).mockResolvedValue(undefined);
 
-    try {
-      await createDerbyTeams();
-      await seedBrokenState();
-      await syncService.updateSettings(true, true);
+      try {
+        await createDerbyTeams();
+        await seedBrokenState();
+        await syncService.updateSettings(true, true);
 
-      await syncService.autoSync();
+        await syncService.autoSync();
 
-      const homeMatch = await prisma.match.findUniqueOrThrow({ where: { id: primary.id } });
-      expect(homeMatch.teamSlug).toBe(JU19_II_SLUG);
-      expect(homeMatch.isHomeGame).toBe(true);
+        const homeMatch = await prisma.match.findUniqueOrThrow({
+          where: { id: primary.id },
+        });
+        expect(homeMatch.teamSlug).toBe(JU19_II_SLUG);
+        expect(homeMatch.isHomeGame).toBe(true);
 
-      const awayMatch = await prisma.match.findUniqueOrThrow({ where: { id: duplicate.id } });
-      expect(awayMatch.teamSlug).toBe(JU19_III_SLUG);
-      expect(awayMatch.enemyName).toBe(JU19_II);
-      expect(awayMatch.isHomeGame).toBe(false);
+        const awayMatch = await prisma.match.findUniqueOrThrow({
+          where: { id: duplicate.id },
+        });
+        expect(awayMatch.teamSlug).toBe(JU19_III_SLUG);
+        expect(awayMatch.enemyName).toBe(JU19_II);
+        expect(awayMatch.isHomeGame).toBe(false);
 
-      // Second run finds nothing left to repair.
-      expect(await syncService.findMisassignedMatches()).toEqual([]);
+        // Second run finds nothing left to repair.
+        expect(await syncService.findMisassignedMatches()).toEqual([]);
 
-      expect(discord.mock.calls[0]?.[0]).toContain("### Repaired Matches: 1");
-    } finally {
-      discord.mockRestore();
-    }
-  });
+        expect(discord.mock.calls[0]?.[0]).toContain("### Repaired Matches: 1");
+      } finally {
+        discord.mockRestore();
+      }
+    },
+  );
 });

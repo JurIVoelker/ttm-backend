@@ -2,7 +2,6 @@ import { Team, TeamType } from "../prisma/generated";
 import { prisma } from "../prisma/prisma";
 import { TeamService } from "./team-service";
 
-
 const teamService = new TeamService();
 
 export class LocationService {
@@ -10,10 +9,10 @@ export class LocationService {
     const players = await prisma.player.findMany({
       where: {
         teams: {
-          some: { slug }
-        }
-      }
-    })
+          some: { slug },
+        },
+      },
+    });
     return players;
   }
 }
