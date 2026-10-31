@@ -55,7 +55,10 @@ const createPlayerAt = async (
   position: number,
   fullName: string,
 ) => {
-  return await playerService.create({ fullName, position, teamSlug });
+  const player = await playerService.create({ fullName, position, teamSlug });
+  // Registered and joined, like a regular team player
+  await playerService.addToTeam(player.id, teamSlug);
+  return player;
 };
 
 const postLineup = async ({
@@ -259,6 +262,7 @@ test("Player in multiple team types can play in both, sorted by the match's team
     position: 1,
     teamSlug: jugendTeam.slug,
   });
+  await playerService.addToTeam(playerX.id, jugendTeam.slug);
   const playerY = await createPlayerAt(erwachseneTeam.slug, 2, "Player Y");
 
   const erwachseneMatch = await matchService.create({
@@ -338,6 +342,48 @@ test("Players from higher-ranked teams cannot play down, lower-ranked can play u
     p24.id,
     p71.id,
   ]);
+});
+
+test("Player registered in the team but not a member of it cannot be in the lineup", async () => {
+  const teams = await createErwachseneTeams(1, 2);
+  const matchTeam = teams.get(1)!;
+  const jwt = await createLeaderFor(matchTeam.slug);
+
+  const member = await createPlayerAt(matchTeam.slug, 1, "Member");
+  const registeredOnly = await playerService.create({
+    fullName: "Registered Only",
+    position: 2,
+    teamSlug: matchTeam.slug,
+  });
+  // Replacement players from a lower-ranked team need no membership
+  const replacement = await playerService.create({
+    fullName: "Replacement",
+    position: 1,
+    teamSlug: teams.get(2)!.slug,
+  });
+  const match = await matchService.create({
+    data: defaultMatchData,
+    teamSlug: matchTeam.slug,
+  });
+
+  const { error } = await postLineup({
+    teamSlug: matchTeam.slug,
+    matchId: match.id,
+    jwt,
+    playerIds: [member.id, registeredOnly.id],
+  });
+  expect(error?.status).toBe(403);
+  const body = await error?.json();
+  expect(body.reason).toBe("PLAYER_NOT_MEMBER");
+  expect(body.player.id).toBe(registeredOnly.id);
+
+  const { res: res2 } = await postLineup({
+    teamSlug: matchTeam.slug,
+    matchId: match.id,
+    jwt,
+    playerIds: [member.id, replacement.id],
+  });
+  expect(res2?.status).toBe(200);
 });
 
 test("Lineup can be cleared", async () => {

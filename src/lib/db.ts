@@ -1,6 +1,7 @@
-import { prisma } from "../prisma/prisma"
+import { prisma } from "../prisma/prisma";
 
 export const dropAll = async () => {
+  await prisma.chatConversation.deleteMany();
   await prisma.admin.deleteMany();
   await prisma.emailsSent.deleteMany();
   await prisma.hiddenMatch.deleteMany();
@@ -14,4 +15,4 @@ export const dropAll = async () => {
   await prisma.team.deleteMany();
   await prisma.teamLeader.deleteMany();
   await prisma.userCredentials.deleteMany();
-}
+};

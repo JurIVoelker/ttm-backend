@@ -26,11 +26,12 @@ bun run build:file    # Compile to standalone binary at out/server
 
 Tests use Bun's built-in test runner — run individual test files with `bun test <file>`.
 
-### Dev server on port 8080
+### Dev server port
 
-The user usually has their own dev server running on port 8080. Before starting one:
+The server listens on `PORT` (default 8080; the local `.env` sets 40100). The user
+usually has their own dev server running on that port. Before starting one:
 
-1. Check if something is already listening (e.g. `curl -s http://localhost:8080/api/health`).
+1. Check if something is already listening (e.g. `curl -s http://localhost:40100/api/health`).
 2. If it responds, **use the running instance and leave it alone** — never kill it.
 3. Only if nothing is listening, start your own (`bun run dev`) — and stop only that
    instance when done. Note: killing the bun process can trigger the watcher to
@@ -62,19 +63,20 @@ Request → Controller (validate with Zod) → Service (business logic) → Pris
 
 ## Key Environment Variables
 
-| Variable | Purpose |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
-| `JWT_SECRET` | JWT signing key |
-| `FRONTEND_URL` | CORS allowed origin |
-| `COOKIE_DOMAIN` | Shared parent domain for auth cookies across FE/BE subdomains (e.g. `.dev.tt-manager.ttc.voelkerlabs.de`); unset locally |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | OAuth2 |
-| `RESEND_API_KEY` / `RESEND_EMAIL_FROM` | Email |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_PUSH_EMAIL` | Web Push |
-| `TT_API_KEY` | External table tennis API |
-| `DISCORD_WEBHOOK_URL` | Discord notifications |
-| `METRICS_USER` / `METRICS_PASSWORD` | Basic auth for the Prometheus `/api/metrics` endpoint (`METRICS_PASSWORD` required in production) |
-| `TEST_DEFAULT_EMAIL` / `TEST_CREDENTIALS_EMAIL` | Test helpers |
+| Variable                                                      | Purpose                                                                                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `PORT`                                                        | HTTP port of the server (default 8080)                                                                                   |
+| `DATABASE_URL`                                                | PostgreSQL connection string                                                                                             |
+| `JWT_SECRET`                                                  | JWT signing key                                                                                                          |
+| `FRONTEND_URL`                                                | CORS allowed origin                                                                                                      |
+| `COOKIE_DOMAIN`                                               | Shared parent domain for auth cookies across FE/BE subdomains (e.g. `.dev.tt-manager.ttc.voelkerlabs.de`); unset locally |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`                   | OAuth2                                                                                                                   |
+| `RESEND_API_KEY` / `RESEND_EMAIL_FROM`                        | Email                                                                                                                    |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_PUSH_EMAIL` | Web Push                                                                                                                 |
+| `TT_API_KEY`                                                  | External table tennis API                                                                                                |
+| `DISCORD_WEBHOOK_URL`                                         | Discord notifications                                                                                                    |
+| `METRICS_USER` / `METRICS_PASSWORD`                           | Basic auth for the Prometheus `/api/metrics` endpoint (`METRICS_PASSWORD` required in production)                        |
+| `TEST_DEFAULT_EMAIL` / `TEST_CREDENTIALS_EMAIL`               | Test helpers                                                                                                             |
 
 ## User Roles
 

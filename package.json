@@ -12,6 +12,7 @@
     "build:file": "bun --bun run scripts/build.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.3.0",
     "@hono/eslint-config": "^2.0.5",
     "@hono/prometheus": "^1.0.3",
     "@hono/zod-validator": "^0.7.6",

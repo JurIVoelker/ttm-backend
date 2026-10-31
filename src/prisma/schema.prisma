@@ -160,6 +160,83 @@ model Settings {
   autoSync      Boolean @default(false)
 }
 
+enum ChatRole {
+  USER
+  ASSISTANT
+  // Mid-conversation operator notes (e.g. current date), sent as role "system"
+  SYSTEM
+}
+
+enum ChatToolCallStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  DONE
+  FAILED
+}
+
+model ChatConversation {
+  id        String   @id @default(cuid())
+  userEmail String
+  title     String
+  // Frozen at creation: changing tools or system mid-conversation would
+  // invalidate the stored thinking blocks (preserved thinking check).
+  toolSet       String
+  systemPrompt  String @default("")
+  systemContext String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages  ChatMessage[]
+  toolCalls ChatToolCall[]
+
+  @@index([userEmail])
+}
+
+model ChatMessage {
+  id           String   @id @default(cuid())
+  seq          Int      @default(autoincrement())
+  role         ChatRole
+  // Full Anthropic content block array, stored unmodified (thinking blocks included)
+  // so the conversation can be replayed append-only.
+  content      Json
+  // Plain text shown in the UI (the user's typed text / the assistant's answer)
+  text         String   @default("")
+  // Harness-generated turns (e.g. verifier feedback) are sent to the model but not shown
+  hidden       Boolean  @default(false)
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversationId String
+  toolCalls      ChatToolCall[]
+
+  @@index([conversationId, seq])
+}
+
+model ChatToolCall {
+  id        String             @id @default(cuid())
+  toolUseId String
+  toolName  String
+  input     Json
+  isWrite   Boolean
+  status    ChatToolCallStatus
+  // Human-readable description of a write action, shown in the confirmation card
+  preview   Json?
+  result    Json?
+  isError   Boolean            @default(false)
+  createdAt DateTime           @default(now())
+
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversationId String
+  // The assistant message that issued this tool_use
+  message        ChatMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  messageId      String
+
+  @@index([conversationId, status])
+}
+
 model SyncLog {
   id                   String      @id @default(cuid())
   createdAt            DateTime    @default(now())

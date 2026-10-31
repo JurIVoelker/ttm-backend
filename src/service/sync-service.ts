@@ -12,8 +12,9 @@ import { Match, MatchType, Team } from "../prisma/generated";
 import { getTeamIndex, getTeamType } from "../lib/team";
 import { generateInviteToken } from "../lib/auth";
 import { NotificationService } from "./notification-service";
+import { MatchService } from "./match-service";
 import { SyncLogService, toMatchDetail } from "./sync-log-service";
-import { isRR, isRRMatch, resolveMatchTeams } from "../lib/match";
+import { isRR, isRRMatch, matchTypeOf, resolveMatchTeams } from "../lib/match";
 
 const { TT_API_KEY } = process.env;
 if (!TT_API_KEY) {
@@ -33,6 +34,19 @@ export type MisassignedMatch = {
 export class SyncService {
   private notificationService: NotificationService = new NotificationService();
   private syncLogService: SyncLogService = new SyncLogService();
+  private matchService: MatchService = new MatchService();
+
+  /**
+   * A match of the same team at (almost) the same time under another id, i.e. the
+   * fixture was entered by hand. Syncing it as well would create a duplicate.
+   */
+  private async findManualDuplicate(match: TTApiMatch, team: Team) {
+    return await this.matchService.findDuplicateMatch({
+      teamSlug: team.slug,
+      time: new Date(match.datetime),
+      excludeMatchId: match.id,
+    });
+  }
 
   /**
    * Raw, unfiltered tt-api response. Callers that need every match the API knows about
@@ -179,6 +193,7 @@ export class SyncService {
     const unequalHomeGameMatches: TTApiMatch[] = [];
     const unequalLocationMatches: TTApiMatch[] = [];
     const unequalLocationMatchesBefore: Match[] = [];
+    const teams = await prisma.team.findMany();
 
     for (const fetchedMatch of matches) {
       const match = await prisma.match.findFirst({
@@ -191,7 +206,13 @@ export class SyncService {
       });
 
       if (!match) {
-        missingMatches.push(fetchedMatch);
+        // Entered by hand already: not missing, and not to be created again
+        const team = this.resolveTeam(
+          resolveMatchTeams(fetchedMatch).allyTeamName,
+          teams,
+        );
+        if (!team || !(await this.findManualDuplicate(fetchedMatch, team)))
+          missingMatches.push(fetchedMatch);
         continue;
       }
 
@@ -267,6 +288,36 @@ export class SyncService {
     return inconsistencies;
   }
 
+  /**
+   * Upcoming tt-api matches (ignored and settings-filtered ones excluded, like the auto
+   * sync) that are not in the database yet and belong to one of the given existing teams.
+   */
+  public async getMissingMatchesForTeams(teamSlugs: string[]) {
+    const matches = await this.filterMatchesInFuture(
+      (await this.getData()).matches,
+    );
+    const existingIds = new Set(
+      (
+        await prisma.match.findMany({
+          where: { id: { in: matches.map((match) => match.id) } },
+          select: { id: true },
+        })
+      ).map((match) => match.id),
+    );
+    const teams = await prisma.team.findMany();
+
+    const missing = [];
+    for (const match of matches) {
+      if (existingIds.has(match.id)) continue;
+      const { allyTeamName, enemyName } = resolveMatchTeams(match);
+      const team = this.resolveTeam(allyTeamName, teams);
+      if (!team || !teamSlugs.includes(team.slug)) continue;
+      if (await this.findManualDuplicate(match, team)) continue;
+      missing.push({ match, team, enemyName });
+    }
+    return missing;
+  }
+
   public async addMissingMatches(missingMatches: TTApiMatch[]) {
     const existingTeams = await prisma.team.findMany();
     logger.info(
@@ -289,11 +340,15 @@ export class SyncService {
         failedSyncs.push(match);
         continue;
       }
-      const matchType: MatchType = match.league.name
-        .toLowerCase()
-        .includes("pokal")
-        ? "CUP"
-        : "REGULAR";
+      const duplicate = await this.findManualDuplicate(match, existingTeam);
+      if (duplicate) {
+        logger.info(
+          { matchId: match.id, duplicateMatchId: duplicate.id },
+          "Match already exists under another id, skipping match sync",
+        );
+        continue;
+      }
+      const matchType = matchTypeOf(match);
 
       await prisma.match.create({
         data: {
@@ -621,6 +676,15 @@ ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : "
         };
 
         if (!existingMatch) {
+          const duplicate = await this.findManualDuplicate(match, team);
+          if (duplicate) {
+            logger.info(
+              { matchId: match.id, duplicateMatchId: duplicate.id },
+              "Match already exists under another id, skipping match sync",
+            );
+            skipped.push(match);
+            continue;
+          }
           await prisma.match.create({
             data: {
               id: match.id,
@@ -631,9 +695,7 @@ ${repairedMatches.length > 10 ? `...and ${repairedMatches.length - 10} more` : "
               location: {
                 create: newLocation,
               },
-              type: match.league.name.toLowerCase().includes("pokal")
-                ? "CUP"
-                : "REGULAR",
+              type: matchTypeOf(match),
             },
           });
           logger.info(

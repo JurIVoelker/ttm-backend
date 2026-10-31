@@ -12,7 +12,6 @@ import { HTTPException } from "hono/http-exception";
 import { LeaderService } from "../service/leader-service";
 import logger from "../lib/logger";
 import { PLAYER_IDS_SCHEMA } from "../validation/player-schema";
-import { PlayerService } from "../service/player-service";
 
 // Config
 export const teamController = new Hono();
@@ -21,7 +20,6 @@ teamController.use(jwtMiddleware);
 // Services
 const teamService = new TeamService();
 const leaderService = new LeaderService();
-const playerService = new PlayerService();
 
 // Routes
 teamController.get(
@@ -80,13 +78,18 @@ teamController.post(
     const { teamSlug } = c.get("path");
     const { playerIds } = c.get("json");
 
-    await teamService.resetTeamMembers(teamSlug);
+    const { removedFromLineups } = await teamService.setMembers(
+      teamSlug,
+      playerIds,
+    );
 
-    for (const playerId of playerIds) {
-      await playerService.addToTeam(playerId, teamSlug);
-    }
-
-    return c.json({ message: "Players added to team" });
+    return c.json({
+      message: "Players added to team",
+      removedFromLineups: removedFromLineups.map(({ match, player }) => ({
+        matchId: match.id,
+        playerId: player.id,
+      })),
+    });
   },
 );
 

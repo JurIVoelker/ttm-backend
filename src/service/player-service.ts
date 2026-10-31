@@ -5,6 +5,7 @@ import { Team, TeamType } from "../prisma/generated";
 import { prisma } from "../prisma/prisma";
 import { PlayerWithPositions } from "../types/player";
 import { TeamService } from "./team-service";
+import { MatchService } from "./match-service";
 import { intToRoman } from "../lib/roman";
 import { generateInviteToken } from "../lib/auth";
 
@@ -78,27 +79,6 @@ export class PlayerService {
     });
 
     return Boolean(isOfType);
-  }
-
-  public async findById(playerId: string) {
-    return await prisma.player.findUnique({
-      where: { id: playerId },
-    });
-  }
-
-  public async getPositionForType({
-    playerId,
-    teamType,
-  }: {
-    playerId: string;
-    teamType: TeamType;
-  }) {
-    return await prisma.playerPosition.findFirst({
-      where: {
-        playerId,
-        teamType,
-      },
-    });
   }
 
   public async findByFullName(fullName: string) {
@@ -409,6 +389,16 @@ export class PlayerService {
         );
       }
     });
+
+    // New positions can make lineup players invalid (no position anymore, or now
+    // registered in a higher-ranked team)
+    const matchService = new MatchService();
+    const teams = await prisma.team.findMany({ where: { type: teamType } });
+    await Promise.all(
+      teams.map((team) =>
+        matchService.removeInvalidFutureLineupPlayers(team.slug),
+      ),
+    );
 
     return txResult;
   }

@@ -45,14 +45,6 @@ export const access = (_allowedRoles: Role[] | Role): MiddlewareHandler => {
 
 export const generateInviteToken = () => getRandomString(32);
 
-export const isLeaderAtTeam = (payload: jwtPayload, teamSlug: string) => {
-  return payload.leader?.teams.some((t) => t === teamSlug);
-};
-
-export const isAdmin = (payload: jwtPayload) => {
-  return payload.roles.includes("admin");
-};
-
 export const hashPassword = (password: string) => {
   const passwordHash = hashSync(password, 10);
   return passwordHash;

@@ -19,7 +19,6 @@ import {
 import { HTTPException } from "hono/http-exception";
 import { jwtPayload } from "../types/auth";
 import logger from "../lib/logger";
-import { PlayerService } from "../service/player-service";
 import { TeamService } from "../service/team-service";
 
 // Config
@@ -28,7 +27,6 @@ matchController.use(jwtMiddleware);
 
 // Services
 const matchService = new MatchService();
-const playerService = new PlayerService();
 const teamService = new TeamService();
 
 // Routes
@@ -185,56 +183,24 @@ matchController.post(
 
     const team = await teamService.getTeamBySlug(teamSlug);
 
-    for (const playerId of playerIds) {
-      const player = await playerService.findById(playerId);
-      const position = player
-        ? await playerService.getPositionForType({
-          playerId,
-          teamType: team.type,
-        })
-        : null;
+    const violation = await matchService.checkLineup({ team, playerIds });
 
-      // Players may only play in teams of their own type, and only in their
-      // own team or a higher-ranked one: substitutes come from lower-ranked
-      // teams (teamIndex >= the match team's index), never the other way.
-      if (player && position && position.teamIndex >= team.groupIndex) continue;
-
-      const reason = !player
-        ? "PLAYER_NOT_FOUND"
-        : !position
-          ? "PLAYER_NOT_OF_TEAM_TYPE"
-          : "PLAYER_FROM_HIGHER_TEAM";
-
-      const message = !player
-        ? `Player with ID ${playerId} does not exist`
-        : !position
-          ? `${player.fullName} has no position in team type ${team.type} and is not permitted in this lineup`
-          : `${player.fullName} plays in the higher-ranked team ${position.teamIndex} and is not permitted to play down in team ${team.groupIndex}`;
-
+    if (violation) {
       logger.error(
         {
           matchId,
           teamSlug,
           teamType: team.type,
           matchTeamIndex: team.groupIndex,
-          playerId,
-          playerName: player?.fullName,
-          playerTeamIndex: position?.teamIndex,
-          reason,
+          playerId: violation.player.id,
+          playerName: violation.player.fullName,
+          playerTeamIndex: violation.playerTeamIndex,
+          reason: violation.reason,
         },
-        `Lineup rejected for match ${matchId} of team ${teamSlug}: ${message}`,
+        `Lineup rejected for match ${matchId} of team ${teamSlug}: ${violation.message}`,
       );
 
-      return c.json(
-        {
-          message,
-          reason,
-          player: { id: playerId, fullName: player?.fullName ?? null },
-          playerTeamIndex: position?.teamIndex ?? null,
-          matchTeamIndex: team.groupIndex,
-        },
-        403,
-      );
+      return c.json(violation, 403);
     }
 
     const match = await matchService.setLineup({ matchId, playerIds });

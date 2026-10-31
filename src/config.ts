@@ -7,7 +7,9 @@ if (!_jwtSecret && NODE_ENV === "production") {
 }
 export const JWT_SECRET = _jwtSecret || "it-is-very-secret";
 
-export const BASE_URL = Bun.env.BASE_URL || "http://localhost:8080";
+export const PORT = Number(Bun.env.PORT || 8080);
+
+export const BASE_URL = Bun.env.BASE_URL || `http://localhost:${PORT}`;
 
 export const FRONTEND_URL = Bun.env.FRONTEND_URL || "http://localhost:3000";
 
@@ -50,7 +52,9 @@ if (
 export const DISCORD_WEBHOOK_URL = Bun.env.DISCORD_WEBHOOK_URL || "";
 
 if (!DISCORD_WEBHOOK_URL) {
-  console.warn("DISCORD_WEBHOOK_URL is not set, Discord notifications will not work");
+  console.warn(
+    "DISCORD_WEBHOOK_URL is not set, Discord notifications will not work",
+  );
 }
 
 // Basic auth credentials for the Prometheus /metrics endpoint.
@@ -60,3 +64,15 @@ if (!_metricsPassword && NODE_ENV === "production") {
   throw new Error("METRICS_PASSWORD is not set in production");
 }
 export const METRICS_PASSWORD = _metricsPassword || "metrics-dev-password";
+
+// Anthropic API key for the leader/admin chat assistant (/api/chat).
+export const CLAUDE_API_KEY = Bun.env.CLAUDE_API_KEY || "";
+export const CHAT_MODEL = Bun.env.CHAT_MODEL || "claude-haiku-5-5";
+
+if (!CLAUDE_API_KEY) {
+  console.warn("CLAUDE_API_KEY is not set, the chat assistant will not work");
+}
+// Per-user daily token budget for the chat assistant (input + output).
+export const CHAT_DAILY_TOKEN_LIMIT = Number(
+  Bun.env.CHAT_DAILY_TOKEN_LIMIT || 3_000_000,
+);

@@ -1,4 +1,4 @@
-import { Match } from "../prisma/generated";
+import { Match, MatchType } from "../prisma/generated";
 import { TTApiMatch } from "../types/sync";
 
 export const isRRMatch = (match: Match | TTApiMatch) => {
@@ -36,3 +36,9 @@ export const isRR = () => {
   const currentDate = new Date();
   return currentDate.getMonth() >= 0 && currentDate.getMonth() <= 5;
 };
+
+/** tt-api has no match type; cup matches are recognized by their league name. */
+export const matchTypeOf = (match: TTApiMatch): MatchType =>
+  match.league.name.toLowerCase().includes("pokal")
+    ? MatchType.CUP
+    : MatchType.REGULAR;

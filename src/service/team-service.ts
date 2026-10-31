@@ -7,6 +7,7 @@ import { getTeamType } from "../lib/team";
 import { TeamDTO } from "../types/leader";
 import { HTTPException } from "hono/http-exception";
 import { PlayerService } from "./player-service";
+import { MatchService } from "./match-service";
 
 export class TeamService {
   public async create({
@@ -149,15 +150,44 @@ export class TeamService {
     return team.type;
   }
 
-  public async resetTeamMembers(teamSlug: string) {
+  /**
+   * Members need a position in the team's type: the member page only offers those
+   * players, and the position import removes members without one.
+   */
+  public async assertMembersHavePosition(
+    teamSlug: string,
+    playerIds: string[],
+  ) {
+    const team = await this.getTeamBySlug(teamSlug);
+    const withoutPosition = await prisma.player.findMany({
+      where: {
+        id: { in: playerIds },
+        positions: { none: { teamType: team.type } },
+      },
+      select: { fullName: true },
+    });
+    if (withoutPosition.length > 0) {
+      throw new HTTPException(400, {
+        message: `Players without a position in team type ${team.type} cannot be members of ${team.name}: ${withoutPosition.map((p) => p.fullName).join(", ")}`,
+      });
+    }
+  }
+
+  /**
+   * Replaces the members of a team in one step, then removes players from upcoming
+   * lineups of the team they are no longer allowed in (e.g. removed members).
+   */
+  public async setMembers(teamSlug: string, playerIds: string[]) {
+    const ids = Array.from(new Set(playerIds));
+    await this.assertMembersHavePosition(teamSlug, ids);
+
     await prisma.team.update({
       where: { slug: teamSlug },
-      data: {
-        members: {
-          set: [],
-        },
-      },
+      data: { members: { set: ids.map((id) => ({ id })) } },
     });
+    const removedFromLineups =
+      await new MatchService().removeInvalidFutureLineupPlayers(teamSlug);
+    return { memberCount: ids.length, removedFromLineups };
   }
 
   public async getTeamBySlug(teamSlug: string) {

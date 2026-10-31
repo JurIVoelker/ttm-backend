@@ -11,10 +11,11 @@ import { adminController } from "./controller/admin-controller";
 import { loggerMiddleware, getClientIp } from "./lib/logger";
 import logger from "./lib/logger";
 import { notificationController } from "./controller/notification-controller";
-import { FRONTEND_URL, METRICS_USER, METRICS_PASSWORD } from "./config";
+import { FRONTEND_URL, METRICS_USER, METRICS_PASSWORD, PORT } from "./config";
 import { rateLimiter } from "hono-rate-limiter";
 import { syncController } from "./controller/sync-controller";
 import { syncLogController } from "./controller/sync-log-controller";
+import { chatController } from "./controller/chat-controller";
 import { basicAuth } from "hono/basic-auth";
 import { prometheus } from "@hono/prometheus";
 
@@ -44,10 +45,13 @@ app.use(
       c.req.header("x-real-ip") ??
       "unknown",
     handler: (c) => {
-      logger.warn({ ip: getClientIp(c), path: c.req.path }, "Rate limit exceeded");
+      logger.warn(
+        { ip: getClientIp(c), path: c.req.path },
+        "Rate limit exceeded",
+      );
       return c.json({ message: "Too many requests" }, 429);
     },
-  })
+  }),
 );
 
 app.get("/health", (c) => c.json({ status: "ok" }));
@@ -65,16 +69,22 @@ app.route("/", adminController);
 app.route("/", notificationController);
 app.route("/", syncLogController);
 app.route("/", syncController);
-
+app.route("/", chatController);
 
 app.onError((err, c) => {
   if (err instanceof HTTPException) {
     if (err.status >= 500) {
-      logger.error({ err, path: c.req.path, method: c.req.method }, "Unhandled HTTP exception");
+      logger.error(
+        { err, path: c.req.path, method: c.req.method },
+        "Unhandled HTTP exception",
+      );
     }
     return err.getResponse();
   }
-  logger.error({ err, path: c.req.path, method: c.req.method }, "Unhandled server error");
+  logger.error(
+    { err, path: c.req.path, method: c.req.method },
+    "Unhandled server error",
+  );
   return c.json({ message: "Internal Server Error" }, 500);
 });
 
@@ -83,6 +93,9 @@ showRoutes(app, {
 });
 
 export default {
-  port: 8080,
+  port: PORT,
+  // Seconds (max 255). Chat answers are streamed via SSE with keep-alive pings;
+  // this only needs to outlast the gap between two pings.
+  idleTimeout: 60,
   fetch: app.fetch,
 };
