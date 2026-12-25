@@ -151,24 +151,42 @@ export class TeamService {
   }
 
   /**
-   * Members need a position in the team's type: the member page only offers those
-   * players, and the position import removes members without one.
+   * Players who cannot be members of the team: members need a position in the
+   * team's type, in this team or a lower-ranked one (playing up). The member page
+   * only offers those players, and the position import removes all others.
    */
-  public async assertMembersHavePosition(
-    teamSlug: string,
-    playerIds: string[],
-  ) {
-    const team = await this.getTeamBySlug(teamSlug);
-    const withoutPosition = await prisma.player.findMany({
+  private async findIneligibleMembers(team: Team, playerIds: string[]) {
+    return await prisma.player.findMany({
       where: {
         id: { in: playerIds },
-        positions: { none: { teamType: team.type } },
+        positions: {
+          none: { teamType: team.type, teamIndex: { gte: team.groupIndex } },
+        },
       },
-      select: { fullName: true },
+      select: {
+        id: true,
+        fullName: true,
+        positions: { where: { teamType: team.type } },
+        teams: { where: { slug: team.slug }, select: { slug: true } },
+      },
     });
+  }
+
+  public async assertMembersEligible(teamSlug: string, playerIds: string[]) {
+    const team = await this.getTeamBySlug(teamSlug);
+    const ineligible = await this.findIneligibleMembers(team, playerIds);
+    const names = (players: typeof ineligible) =>
+      players.map((p) => p.fullName).join(", ");
+
+    const withoutPosition = ineligible.filter((p) => p.positions.length === 0);
     if (withoutPosition.length > 0) {
       throw new HTTPException(400, {
-        message: `Players without a position in team type ${team.type} cannot be members of ${team.name}: ${withoutPosition.map((p) => p.fullName).join(", ")}`,
+        message: `Players without a position in team type ${team.type} cannot be members of ${team.name}: ${names(withoutPosition)}`,
+      });
+    }
+    if (ineligible.length > 0) {
+      throw new HTTPException(400, {
+        message: `Players registered in a higher-ranked team cannot be members of ${team.name}: ${names(ineligible)}`,
       });
     }
   }
@@ -178,8 +196,18 @@ export class TeamService {
    * lineups of the team they are no longer allowed in (e.g. removed members).
    */
   public async setMembers(teamSlug: string, playerIds: string[]) {
-    const ids = Array.from(new Set(playerIds));
-    await this.assertMembersHavePosition(teamSlug, ids);
+    const team = await this.getTeamBySlug(teamSlug);
+
+    // The member page does not list current members who are now registered in a
+    // higher-ranked team, but still submits them. Drop them instead of failing,
+    // the user could not deselect them.
+    const staleMemberIds = (await this.findIneligibleMembers(team, playerIds))
+      .filter((p) => p.teams.length > 0 && p.positions.length > 0)
+      .map((p) => p.id);
+    const ids = Array.from(new Set(playerIds)).filter(
+      (id) => !staleMemberIds.includes(id),
+    );
+    await this.assertMembersEligible(teamSlug, ids);
 
     await prisma.team.update({
       where: { slug: teamSlug },
