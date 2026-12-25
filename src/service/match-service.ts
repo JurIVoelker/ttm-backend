@@ -476,6 +476,66 @@ export class MatchService {
   }
 
   /**
+   * For each of the team's matches from today on: the players who are in the lineup
+   * of another match overlapping in time (MATCH_DURATION_HOURS). Covers all players,
+   * not only those in the match's own lineup, so that leaders can be warned before
+   * they select someone.
+   */
+  public async getOccupiedPlayers(teamSlug: string) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const teamMatches = await prisma.match.findMany({
+      where: { teamSlug, time: { gte: today } },
+      select: { id: true, time: true },
+      orderBy: { time: "asc" },
+    });
+    if (teamMatches.length === 0) return [];
+
+    const firstTime = teamMatches[0].time.getTime();
+    const lastTime = teamMatches[teamMatches.length - 1].time.getTime();
+    const matchesWithLineup = await prisma.match.findMany({
+      where: {
+        time: {
+          gt: new Date(firstTime - MATCH_DURATION_MS),
+          lt: new Date(lastTime + MATCH_DURATION_MS),
+        },
+        lineup: { some: {} },
+      },
+      select: {
+        id: true,
+        time: true,
+        enemyName: true,
+        team: { select: { name: true } },
+        lineup: { select: { id: true } },
+      },
+      orderBy: { time: "asc" },
+    });
+
+    return teamMatches.flatMap((match) =>
+      matchesWithLineup
+        .filter(
+          (other) =>
+            other.id !== match.id &&
+            Math.abs(other.time.getTime() - match.time.getTime()) <
+              MATCH_DURATION_MS,
+        )
+        .flatMap((other) =>
+          other.lineup.map((player) => ({
+            matchId: match.id,
+            playerId: player.id,
+            otherMatch: {
+              id: other.id,
+              teamName: other.team.name,
+              enemyName: other.enemyName,
+              time: other.time,
+            },
+          })),
+        ),
+    );
+  }
+
+  /**
    * Lineup players of the team's upcoming matches who are not (or, with `memberIds`,
    * would no longer be) allowed in them, e.g. after leaving the team.
    */

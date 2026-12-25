@@ -1,12 +1,13 @@
 import { beforeEach, expect, test } from "bun:test";
 import { dropAll } from "../../lib/db";
 import { request } from "../../lib/request";
-import { authenticate } from "../helpers/request-helper";
+import { authenticate, authenticatePlayer } from "../helpers/request-helper";
 import {
   defaultMatchData,
   defaultPassword,
   defaultUser,
 } from "../helpers/test-constants";
+import { AdminService } from "../../service/admin-service";
 import { AuthService } from "../../service/auth-service";
 import { LeaderService } from "../../service/leader-service";
 import { MatchService } from "../../service/match-service";
@@ -450,4 +451,55 @@ test("Single match endpoint returns the lineup sorted as well", async () => {
     p23.id,
     p32.id,
   ]);
+});
+
+test("Occupied players are visible to the team's leader, but not to players or other leaders", async () => {
+  const teams = await createErwachseneTeams(1, 2);
+  const [first, second] = [teams.get(1)!, teams.get(2)!];
+  const jwt = await createLeaderFor(second.slug);
+  const player = await createPlayerAt(second.slug, 1, "Player 2.1");
+  const match = await matchService.create({
+    data: defaultMatchData,
+    teamSlug: second.slug,
+  });
+  const otherMatch = await matchService.create({
+    data: defaultMatchData,
+    teamSlug: first.slug,
+  });
+  await matchService.setLineup({
+    matchId: otherMatch.id,
+    playerIds: [player.id],
+  });
+
+  const get = (teamSlug: string, token: string) =>
+    request({
+      path: `/api/match/${teamSlug}/occupied-players`,
+      token,
+      allowError: true,
+    });
+
+  const { data } = await get(second.slug, jwt);
+  expect(data).toHaveLength(1);
+  expect(data[0].matchId).toBe(match.id);
+  expect(data[0].playerId).toBe(player.id);
+  expect(data[0].otherMatch.id).toBe(otherMatch.id);
+
+  expect((await get(first.slug, jwt)).error?.status).toBe(403);
+
+  const inviteToken = await teamService.getInviteToken(second.slug);
+  const { data: playerAuth } = await authenticatePlayer(player.id, inviteToken);
+  expect((await get(second.slug, playerAuth.jwt)).error?.status).toBe(403);
+});
+
+test("Occupied players are visible to admins of any team", async () => {
+  const teams = await createErwachseneTeams(1);
+  await new AdminService().create(defaultUser);
+  await authService.createUserCredentials(defaultUser.email, defaultPassword);
+  const { data: auth } = await authenticate();
+
+  const { res } = await request({
+    path: `/api/match/${teams.get(1)!.slug}/occupied-players`,
+    token: auth.jwt,
+  });
+  expect(res?.status).toBe(200);
 });
