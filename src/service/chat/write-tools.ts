@@ -295,7 +295,7 @@ export const writeTools = [
   defineTool({
     name: "set_team_members",
     description:
-      "Replace the complete member list of a team (all members not listed are removed from the team). Members need a position in the team's type. Removed members are also taken out of the team's upcoming lineups they are no longer allowed in.",
+      "Replace the complete member list of a team (all members not listed are removed from the team). Members need a position in the team's type, in this team or a lower-ranked one; players registered in a higher-ranked team are rejected. Removed members are also taken out of the team's upcoming lineups they are no longer allowed in.",
     schema: z.object({
       teamSlug: z.string(),
       playerIds: z
@@ -316,7 +316,7 @@ export const writeTools = [
         });
       const [names] = await Promise.all([
         getPlayerNames(playerIds),
-        teamService.assertMembersHavePosition(teamSlug, playerIds),
+        teamService.assertMembersEligible(teamSlug, playerIds),
       ]);
 
       const warnings: string[] = [];

@@ -352,41 +352,32 @@ export class PlayerService {
         `Persisted ${newTeamPositions.length} player positions for team type ${teamType}`,
       );
 
-      // clean up players that are not in the team anymore
-      const faultyPlayersInTeam = await tx.player.findMany({
-        where: {
-          teams: {
-            some: {
-              type: teamType,
-            },
-          },
-          positions: {
-            none: {
-              teamType: teamType,
-            },
-          },
-        },
-        include: {
-          teams: true,
-        },
-      });
-
-      for (const player of faultyPlayersInTeam) {
-        const slug = player.teams.filter((t) => t.type === teamType)[0]?.slug;
-        if (!slug) continue;
-        await tx.team.update({
+      // Clean up members who may no longer play in their team: no position in the
+      // team type anymore, or now registered in a higher-ranked team. Players from
+      // lower-ranked teams stay, they may play up.
+      for (const team of existingTeams) {
+        const invalidMembers = await tx.player.findMany({
           where: {
-            slug,
-          },
-          data: {
-            members: {
-              disconnect: { id: player.id },
+            teams: { some: { slug: team.slug } },
+            positions: {
+              none: { teamType, teamIndex: { gte: team.groupIndex } },
             },
+          },
+          select: { id: true, fullName: true },
+        });
+        if (invalidMembers.length === 0) continue;
+
+        await tx.team.update({
+          where: { slug: team.slug },
+          data: {
+            members: { disconnect: invalidMembers.map(({ id }) => ({ id })) },
           },
         });
-        logger.info(
-          `Removed player ${player.fullName} from team ${slug} due to missing position`,
-        );
+        for (const player of invalidMembers) {
+          logger.info(
+            `Removed player ${player.fullName} from team ${team.slug}: no position in this or a lower-ranked team`,
+          );
+        }
       }
     });
 
