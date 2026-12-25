@@ -142,3 +142,31 @@ test("team filter only returns collisions involving that team", async () => {
   expect(await find(first.slug)).toHaveLength(0);
   expect(await find(second.slug)).toHaveLength(1);
 });
+
+test("occupied players are listed for every overlapping match of the team", async () => {
+  const { first, second, anna, ben } = await setup();
+  const own = await createMatch(second.slug, at(0), [ben.id]);
+  const overlapping = await createMatch(first.slug, at(2), [anna.id]);
+  await createMatch(first.slug, at(-4), [ben.id]); // exactly 4h apart
+
+  // Anna is not in the own lineup yet, the leader is warned before selecting her
+  expect(await matchService.getOccupiedPlayers(second.slug)).toEqual([
+    {
+      matchId: own.id,
+      playerId: anna.id,
+      otherMatch: {
+        id: overlapping.id,
+        teamName: "Erwachsene I",
+        enemyName: overlapping.enemyName,
+        time: overlapping.time,
+      },
+    },
+  ]);
+});
+
+test("a match's own lineup does not occupy its players", async () => {
+  const { second, anna } = await setup();
+  await createMatch(second.slug, at(0), [anna.id]);
+
+  expect(await matchService.getOccupiedPlayers(second.slug)).toEqual([]);
+});

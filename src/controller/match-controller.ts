@@ -52,6 +52,19 @@ matchController.get(
   },
 );
 
+// Kept out of the match responses, which players can read as well
+matchController.get(
+  "/match/:teamSlug/occupied-players",
+  access(["leader", "admin"]),
+  validatePath(TEAM_SLUG_PATH),
+  validateIsLeaderOfTeam(),
+  async (c) => {
+    const { teamSlug } = c.get("path");
+    const occupiedPlayers = await matchService.getOccupiedPlayers(teamSlug);
+    return c.json(occupiedPlayers);
+  },
+);
+
 matchController.post(
   "/match/:teamSlug",
   access("leader"),
